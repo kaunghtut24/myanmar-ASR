@@ -38,6 +38,8 @@
   const downloadWav = el("download-wav");
 
   const translateBtn = el("translate-btn");
+  const saveSourceEditBtn = el("save-source-edit");
+  const saveTargetEditBtn = el("save-target-edit");
   const speakBtn = el("speak-btn");
   const copyBtn = el("copy-btn");
   const stopBtn = el("stop-btn");
@@ -97,6 +99,8 @@
 
   function syncControls() {
     translateBtn.disabled = busy;
+    saveSourceEditBtn.disabled = busy;
+    saveTargetEditBtn.disabled = busy;
     speakBtn.disabled = busy;
     copyBtn.disabled = busy;
     browseBtn.disabled = busy;
@@ -801,6 +805,8 @@
       setStatus(`1/3 Transcribing ${filename} with Nara SAR (CPU)…`);
       const form = new FormData();
       form.append("file", blob, filename || "recording.wav");
+      // Keep the recording + transcript as future SAR training data.
+      form.append("stage", "1");
 
       const response = await fetch("/api/asr", {
         method: "POST",
@@ -902,7 +908,11 @@
     const voice = engine === "nara-mini" ? selected : "shoon";
 
     setStatus(`3/3 Synthesizing speech (${selected})…`);
-    const data = await postJSON("/api/tts", { text: content, voice, engine }, signal);
+    const data = await postJSON(
+      "/api/tts",
+      { text: content, voice, engine, stage: true },
+      signal,
+    );
 
     ttsPlayer.hidden = false;
     audioOut.src = data.audio_url;
@@ -931,6 +941,38 @@
   speakBtn.addEventListener("click", () => {
     runJob((signal) => synthesize(targetText.value, signal));
   });
+
+  // Save the currently edited source/translation pair as future Myanmar
+  // training data. Edits are staged (deduplicated) under data/staging/ and
+  // reviewed by scripts/prep_myanmar_data.py before any training use.
+  async function saveTrainingPair() {
+    const source = sourceText.value.trim();
+    const target = targetText.value.trim();
+    if (!source || !target) {
+      const message =
+        "Enter both a source transcript and a translation before saving an edit.";
+      setStatus(message, "error");
+      showToast(message, "error");
+      return;
+    }
+    try {
+      const data = await postJSON("/api/training/stage-edit", {
+        source,
+        target,
+        task: "sts",
+      });
+      const message = `Saved edit to training staging data (${data.records} pairs staged).`;
+      setStatus(message, "ok");
+      showToast("Edit saved for future Myanmar training.", "ok");
+    } catch (error) {
+      const message = `Could not save edit: ${describeError(error)}`;
+      setStatus(message, "error");
+      showToast(message, "error");
+    }
+  }
+
+  saveSourceEditBtn.addEventListener("click", saveTrainingPair);
+  saveTargetEditBtn.addEventListener("click", saveTrainingPair);
 
   copyBtn.addEventListener("click", async () => {
     const text = targetText.value.trim();

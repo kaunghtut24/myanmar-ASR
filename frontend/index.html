@@ -107,7 +107,10 @@
       <div class="panel">
         <div class="panel-header">
           <h2>1. Source Transcript <span class="tag">Nara SAR · CPU</span></h2>
-          <button type="button" class="btn primary small" id="translate-btn">Translate →</button>
+          <div class="panel-actions">
+            <button type="button" class="btn ghost small" id="save-source-edit">Save edit</button>
+            <button type="button" class="btn primary small" id="translate-btn">Translate →</button>
+          </div>
         </div>
         <label class="visually-hidden" for="source-text">Source transcript</label>
         <textarea
@@ -123,6 +126,7 @@
         <div class="panel-header">
           <h2>2. Translation <span class="tag" id="mt-engine-tag">Hy-MT3-7B · GPU</span></h2>
           <div class="panel-actions">
+            <button type="button" class="btn ghost small" id="save-target-edit">Save edit</button>
             <button type="button" class="btn ghost small" id="copy-btn">Copy</button>
             <button type="button" class="btn primary small" id="speak-btn">🔊 Speak</button>
           </div>

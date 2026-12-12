@@ -44,6 +44,10 @@ uploads/*
 *.log
 *.wav.tmp
 
+# Training data (staged edits, recordings, prepared datasets)
+data/*
+!data/.gitkeep
+
 # Editors / OS
 .vscode/
 .idea/

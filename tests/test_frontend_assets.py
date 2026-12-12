@@ -98,3 +98,14 @@ def test_sse_client_handles_burmese_and_errors():
     assert 'new TextDecoder("utf-8")' in script
     assert "event.error" in script
     assert '"/api/translate/stream"' in script
+
+
+def test_edit_save_and_training_staging_wiring():
+    html = read("index.html")
+    script = read("app.js")
+
+    assert 'id="save-source-edit"' in html
+    assert 'id="save-target-edit"' in html
+    assert '"/api/training/stage-edit"' in script
+    assert 'form.append("stage", "1")' in script
+    assert "stage: true" in script

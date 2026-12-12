@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Phase 10 (Stage 1): Myanmar training-data staging. "Save edit" buttons in
+  the studio panels stage edited source/translation pairs to
+  `data/staging/edits.jsonl` (deduplicated by timestamp); ASR recordings and
+  synthesized speech can be staged alongside their transcripts under
+  `data/myanmar_sar/` and `data/myanmar_sts/`. Added
+  `scripts/prep_myanmar_data.py` (5–15 s slicing, auto-transcription, manual
+  review list, final pair emission), `POST /api/training/stage-edit`, the
+  `stage` flags on `/api/asr` and `/api/tts`, `TRAINING_DATA_DIR` setting,
+  isolated `requirements-train.txt`, and `data/` gitignore rules. Training
+  loop and ONNX/GGUF export follow in Stage 2.
+
 ## [0.1.0] - 2026-12-12
 
 Initial release: a local-first Burmese ↔ English speech studio built on Nara

@@ -31,6 +31,8 @@ class TTSRequest(BaseModel):
     text: str = Field(min_length=1)
     voice: str = Field(default="shoon", min_length=1, max_length=64)
     engine: Literal["nara-mini", "howard-gpu"] = "nara-mini"
+    # Save the synthesized audio + text to the training staging area.
+    stage: bool = False
 
     @field_validator("text")
     @classmethod
@@ -87,6 +89,24 @@ class SystemStatus(BaseModel):
     models: ModelStatus
     voices: dict[str, str]
     warnings: list[str] = Field(default_factory=list)
+
+
+class StageEditRequest(BaseModel):
+    """A user-saved edit pair staged for future Myanmar fine-tuning."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    source: str = Field(min_length=1)
+    target: str = Field(min_length=1)
+    task: Literal["sar", "sts"] = "sts"
+
+
+class StageEditResponse(BaseModel):
+    """Result of staging an edit."""
+
+    status: Literal["staged"] = "staged"
+    records: int
+    path: str
 
 
 class ErrorResponse(BaseModel):

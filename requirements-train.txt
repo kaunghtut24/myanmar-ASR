@@ -1,0 +1,18 @@
+# Training-only dependencies for the Phase 10 Myanmar fine-tuning pipeline.
+#
+# These are intentionally NOT part of requirements.txt: the inference app
+# (FastAPI + ONNX Runtime + llama.cpp) must stay free of PyTorch.
+#
+# Install CUDA PyTorch first, then this file:
+#
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+#   pip install -r requirements-train.txt
+#
+# Training itself (scripts/train_sar.py, scripts/train_sts.py) arrives in
+# Stage 2; Stage 1 only needs data preparation, which runs on the base
+# requirements alone (soundfile is already pinned there).
+transformers>=4.48,<6.0
+peft>=0.14,<1.0
+datasets>=3.2,<5.0
+accelerate>=1.2,<2.0
+sentencepiece>=0.2,<1.0

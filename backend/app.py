@@ -19,12 +19,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import psutil
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import __version__, preflight
+from backend import __version__, preflight, training_data
 from backend.config import (
     FRONTEND_DIR,
     OUTPUTS_DIR,
@@ -71,6 +71,8 @@ from backend.schemas import (
     ASRResponse,
     HealthResponse,
     ModelStatus,
+    StageEditRequest,
+    StageEditResponse,
     SystemStatus,
     TranslateRequest,
     TTSRequest,
@@ -322,6 +324,35 @@ def create_app() -> FastAPI:
         logger.info("GPU memory unloaded (freed %.2f GB)", freed)
         return {"status": "unloaded", "freed_gb": freed}
 
+    @app.post(
+        "/api/training/stage-edit", response_model=StageEditResponse, tags=["training"]
+    )
+    def stage_training_edit(payload: StageEditRequest) -> StageEditResponse:
+        """Stage a user-saved edit pair for future Myanmar fine-tuning.
+
+        Edits accumulate in ``data/staging/edits.jsonl`` (deduplicated) and
+        are reviewed/cleaned by ``scripts/prep_myanmar_data.py`` before use.
+        """
+        try:
+            result = training_data.stage_edit(
+                settings.training_data_dir,
+                source=payload.source,
+                target=payload.target,
+                task=payload.task,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        staged_path = result["path"]
+        try:
+            display_path = str(staged_path.relative_to(ROOT_DIR))
+        except ValueError:
+            display_path = str(staged_path)
+        return StageEditResponse(
+            status="staged",
+            records=result["records"],
+            path=display_path,
+        )
+
     @app.post("/api/translate/stream", tags=["mt"])
     async def translate_text_stream(
         payload: TranslateRequest,
@@ -399,6 +430,7 @@ def create_app() -> FastAPI:
     async def transcribe_audio(
         request: Request,
         file: UploadFile = File(...),
+        stage: bool = Form(False),
         engine: NaraSarASREngine = Depends(get_asr_engine),
     ) -> ASRResponse:
         """Transcribe an uploaded recording with Nara SAR (CPU)."""
@@ -468,6 +500,21 @@ def create_app() -> FastAPI:
                     result.duration_seconds or 0.0,
                     len(result.text),
                 )
+            # Best-effort: keep a copy of the recording + transcript as
+            # future SAR training data. Never fail the transcription for it.
+            if stage and result.text.strip():
+                try:
+                    await asyncio.to_thread(
+                        training_data.stage_recording,
+                        settings.training_data_dir,
+                        "sar",
+                        wav_path,
+                        source=result.text,
+                    )
+                except Exception:
+                    logger.warning(
+                        "Failed to stage recording for training data", exc_info=True
+                    )
             return ASRResponse(
                 transcript=result.text,
                 duration_seconds=result.duration_seconds,
@@ -525,6 +572,20 @@ def create_app() -> FastAPI:
             result.voice,
             result.duration_seconds or 0.0,
         )
+        # Best-effort: stage the synthesized audio + text for future STS data.
+        if payload.stage:
+            try:
+                await asyncio.to_thread(
+                    training_data.stage_recording,
+                    settings.training_data_dir,
+                    "sts",
+                    output_path,
+                    source=text,
+                )
+            except Exception:
+                logger.warning(
+                    "Failed to stage TTS audio for training data", exc_info=True
+                )
         return TTSResponse(
             audio_url=f"/api/audio/{output_name}",
             voice=result.voice,

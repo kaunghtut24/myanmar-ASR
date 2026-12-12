@@ -18,6 +18,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT_DIR / "models"
 OUTPUTS_DIR = ROOT_DIR / "outputs"
 UPLOADS_DIR = ROOT_DIR / "uploads"
+DATA_DIR = ROOT_DIR / "data"
 FRONTEND_DIR = ROOT_DIR / "frontend"
 
 _ENV_FILE = ROOT_DIR / ".env"
@@ -147,6 +148,10 @@ class Settings(BaseModel):
     )
     min_free_disk_gb: float = Field(
         default_factory=lambda: _env_float("MIN_FREE_DISK_GB", 2.0)
+    )
+    # Staged edits/recordings for the future Myanmar fine-tuning pipeline
+    training_data_dir: Path = Field(
+        default_factory=lambda: _env_path("TRAINING_DATA_DIR", DATA_DIR)
     )
 
     # HTTP / logging
