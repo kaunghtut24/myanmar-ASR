@@ -1,22 +1,26 @@
 """FastAPI application entry point.
 
-Phase 2 provides the application skeleton: configuration, logging, CORS,
-request IDs, health check, and static frontend serving. ASR, translation, TTS,
-and telemetry endpoints are added in later phases.
+Provides configuration, logging, CORS, request IDs, health and telemetry
+endpoints, ASR and streaming translation routes, and static frontend serving.
+TTS routes are added in Phase 5.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import psutil
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import __version__
@@ -36,8 +40,22 @@ from backend.engines.audio_utils import (
     normalize_to_16k_mono_wav,
     safe_upload_name,
 )
+from backend.engines.gpu_utils import get_gpu_info
+from backend.engines.mt_engine import (
+    HyMT3Engine,
+    MTError,
+    MTModelNotReady,
+    mt_engine,
+)
+from backend.engines.voices import NARA_VOICES
 from backend.logging_utils import configure_logging
-from backend.schemas import ASRResponse, HealthResponse
+from backend.schemas import (
+    ASRResponse,
+    HealthResponse,
+    ModelStatus,
+    SystemStatus,
+    TranslateRequest,
+)
 
 STARTED_AT = time.monotonic()
 logger = logging.getLogger("nara_hy.app")
@@ -46,6 +64,23 @@ logger = logging.getLogger("nara_hy.app")
 def get_asr_engine() -> NaraSarASREngine:
     """Dependency hook so tests can replace the ASR engine."""
     return asr_engine
+
+
+def get_mt_engine() -> HyMT3Engine:
+    """Dependency hook so tests can replace the translation engine."""
+    return mt_engine
+
+
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+def _safe_preload_mt() -> None:
+    try:
+        backend = mt_engine.load()
+        logger.info("Hy-MT3 preloaded: %s", backend)
+    except Exception as exc:
+        logger.warning("Hy-MT3 preload skipped: %s", exc)
 
 
 @asynccontextmanager
@@ -62,11 +97,24 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         settings.resolved_cpu_threads,
     )
     logger.info("Frontend directory: %s", FRONTEND_DIR)
+    gpu = get_gpu_info()
+    if gpu.available:
+        logger.info(
+            "GPU: %s (%s GB total, %s GB free)",
+            gpu.name,
+            gpu.vram_total_gb,
+            gpu.free_vram_gb,
+        )
 
-    # Phase 4 will optionally pre-warm Hy-MT3 here when MT_PRELOAD=1.
+    if settings.mt_preload:
+        loop = asyncio.get_running_loop()
+        loop.run_in_executor(None, _safe_preload_mt)
+
     try:
         yield
     finally:
+        with contextlib.suppress(Exception):
+            mt_engine.unload()
         logger.info("Nara-Hy Studio shutting down")
 
 
@@ -77,6 +125,9 @@ def create_app() -> FastAPI:
         description="Local Burmese/English speech translator (STT + MT + TTS).",
         lifespan=lifespan,
     )
+
+    # One GPU job at a time; created per app so test event loops stay isolated.
+    gpu_semaphore = asyncio.Semaphore(1)
 
     app.add_middleware(
         CORSMiddleware,
@@ -137,6 +188,135 @@ def create_app() -> FastAPI:
         return HealthResponse(
             version=__version__,
             uptime_seconds=round(time.monotonic() - STARTED_AT, 1),
+        )
+
+    @app.get("/api/system/status", response_model=SystemStatus, tags=["system"])
+    def system_status(
+        asr: NaraSarASREngine = Depends(get_asr_engine),
+        mt: HyMT3Engine = Depends(get_mt_engine),
+    ) -> SystemStatus:
+        """RAM/VRAM telemetry plus model readiness flags."""
+        memory = psutil.virtual_memory()
+        gpu = get_gpu_info()
+
+        nara_mini_script = settings.nara_mini_dir / "synthesize.py"
+        howard_available = settings.howard_enabled and any(
+            settings.howard_dir.glob("*.safetensors")
+        )
+
+        return SystemStatus(
+            ram_used_gb=round(memory.used / (1024**3), 1),
+            ram_total_gb=round(memory.total / (1024**3), 1),
+            cpu_threads=settings.resolved_cpu_threads,
+            uptime_seconds=round(time.monotonic() - STARTED_AT, 1),
+            gpu=gpu,
+            models=ModelStatus(
+                asr_ready=asr.is_ready(),
+                mt_loaded=mt.is_loaded(),
+                mt_backend=mt.backend_active or mt.resolve_backend(),
+                tts_nara_ready=nara_mini_script.exists(),
+                tts_howard_available=howard_available,
+            ),
+            voices=NARA_VOICES,
+        )
+
+    @app.post("/api/system/preload", tags=["system"])
+    async def preload_models(
+        mt: HyMT3Engine = Depends(get_mt_engine),
+    ) -> dict[str, str]:
+        """Warm the translation model on demand (can take a while on first run)."""
+        try:
+            backend = await asyncio.to_thread(mt.load)
+        except MTModelNotReady as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except MTError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return {"status": "loaded", "backend": backend}
+
+    @app.post("/api/system/unload-gpu", tags=["system"])
+    async def unload_gpu(
+        mt: HyMT3Engine = Depends(get_mt_engine),
+    ) -> dict[str, float | str]:
+        """Release translation (and later Howard) GPU memory and report freed VRAM."""
+        before_gpu = get_gpu_info()
+        before_free = before_gpu.free_vram_gb if before_gpu.available else 0.0
+
+        await asyncio.to_thread(mt.unload)
+
+        after_gpu = get_gpu_info()
+        after_free = after_gpu.free_vram_gb if after_gpu.available else 0.0
+        freed = max(0.0, round(after_free - before_free, 2))
+
+        logger.info("GPU memory unloaded (freed %.2f GB)", freed)
+        return {"status": "unloaded", "freed_gb": freed}
+
+    @app.post("/api/translate/stream", tags=["mt"])
+    async def translate_text_stream(
+        payload: TranslateRequest,
+        engine: HyMT3Engine = Depends(get_mt_engine),
+    ) -> StreamingResponse:
+        """Stream a Hy-MT3 translation as server-sent events."""
+        text = payload.text.strip()
+        if len(text) > settings.max_text_chars:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Text is too long ({len(text)} chars); the limit is "
+                f"{settings.max_text_chars}.",
+            )
+
+        async def event_stream() -> AsyncIterator[str]:
+            async with gpu_semaphore:
+                loop = asyncio.get_running_loop()
+                queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()
+                stop_event = threading.Event()
+
+                def producer() -> None:
+                    try:
+                        for token in engine.translate_stream(
+                            text, payload.target_lang, stop_event
+                        ):
+                            if stop_event.is_set():
+                                break
+                            loop.call_soon_threadsafe(queue.put_nowait, ("token", token))
+                        loop.call_soon_threadsafe(queue.put_nowait, ("done", ""))
+                    except MTModelNotReady as exc:
+                        loop.call_soon_threadsafe(queue.put_nowait, ("error", str(exc)))
+                    except MTError as exc:
+                        loop.call_soon_threadsafe(queue.put_nowait, ("error", str(exc)))
+                    except Exception as exc:  # pragma: no cover - defensive
+                        logger.exception("Unexpected translation failure")
+                        loop.call_soon_threadsafe(
+                            queue.put_nowait,
+                            ("error", f"Translation failed unexpectedly: {exc}"),
+                        )
+
+                thread = threading.Thread(
+                    target=producer, name="hy-mt3-stream", daemon=True
+                )
+                thread.start()
+                try:
+                    while True:
+                        kind, value = await queue.get()
+                        if kind == "token":
+                            yield _sse({"token": value})
+                        elif kind == "done":
+                            yield _sse({"done": True})
+                            break
+                        else:
+                            logger.warning("Translation error: %s", value)
+                            yield _sse({"error": value})
+                            break
+                finally:
+                    stop_event.set()
+                    await asyncio.to_thread(thread.join, 10.0)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
         )
 
     @app.post("/api/asr", response_model=ASRResponse, tags=["asr"])

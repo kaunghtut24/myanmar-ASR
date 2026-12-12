@@ -19,3 +19,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Phase 3: 16 kHz mono WAV normalization with ffmpeg fallback, Nara SAR
   subprocess adapter with UTF-8 enforcement, `POST /api/asr` with upload and
   duration limits, and 34 offline tests.
+- Phase 4: Hy-MT3 engine with GGUF and Transformers NF4 backends, SSE
+  translation streaming with GPU serialization, `/api/system/status`,
+  `/api/system/preload`, `/api/system/unload-gpu`, GPU telemetry, and 21
+  additional offline tests.
