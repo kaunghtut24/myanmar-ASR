@@ -23,6 +23,7 @@
   const recTimer = el("rec-timer");
   const waveformCanvas = el("waveform");
   const ctx2d = waveformCanvas.getContext("2d");
+  const waveformWrap = el("waveform-wrap");
   const sourceText = el("source-text");
   const targetText = el("target-text");
   const targetLang = el("target-lang");
@@ -341,6 +342,43 @@
     ctx2d.stroke();
   }
 
+  // A decorative resting waveform so the capture area never looks empty
+  // before the first recording.
+  function drawIdleWaveform() {
+    const width = waveformCanvas.width;
+    const height = waveformCanvas.height;
+    const middle = height / 2;
+    ctx2d.clearRect(0, 0, width, height);
+
+    ctx2d.strokeStyle = "rgba(128, 140, 160, 0.28)";
+    ctx2d.lineWidth = 1;
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, middle);
+    ctx2d.lineTo(width, middle);
+    ctx2d.stroke();
+
+    const bars = 64;
+    const slot = width / bars;
+    let seed = 20261212;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+
+    ctx2d.fillStyle = cssColor("--accent", "#3b82f6");
+    ctx2d.globalAlpha = 0.25;
+    for (let i = 0; i < bars; i += 1) {
+      const t = i / (bars - 1);
+      const envelope = 0.18 + 0.82 * Math.sin(Math.PI * t) ** 1.5;
+      const amplitude = (0.08 + 0.62 * random()) * envelope;
+      const barHeight = Math.max(2, amplitude * (height - 10));
+      const x = i * slot + slot * 0.2;
+      const barWidth = Math.max(1.5, slot * 0.55);
+      ctx2d.fillRect(x, middle - barHeight / 2, barWidth, barHeight);
+    }
+    ctx2d.globalAlpha = 1;
+  }
+
   // ------------------------------------------------------------- recorder
 
   function formatTimer(seconds) {
@@ -382,6 +420,7 @@
       const frame = event.data;
       if (!(frame instanceof Float32Array) || frame.length === 0) return;
       recordedChunks.push(new Float32Array(frame));
+      waveformWrap.classList.add("has-audio");
       drawWaveform(frame);
     };
     source.connect(node);
@@ -394,6 +433,7 @@
       if (!isRecording) return;
       const frame = event.inputBuffer.getChannelData(0);
       recordedChunks.push(new Float32Array(frame));
+      waveformWrap.classList.add("has-audio");
       drawWaveform(frame);
     };
     source.connect(node);
@@ -458,6 +498,7 @@
 
       isRecording = true;
       recSeconds = 0;
+      waveformWrap.classList.add("is-recording");
       recTimer.textContent = "00:00";
       timerInterval = setInterval(() => {
         recSeconds += 1;
@@ -479,6 +520,7 @@
       }
       audioCtx = null;
       isRecording = false;
+      waveformWrap.classList.remove("is-recording");
       micBtn.classList.remove("recording");
       micLabel.textContent = "Click to Speak";
       syncControls();
@@ -494,6 +536,7 @@
     isRecording = false;
     clearInterval(timerInterval);
     timerInterval = null;
+    waveformWrap.classList.remove("is-recording");
     micBtn.classList.remove("recording");
     micLabel.textContent = "Click to Speak";
     recTimer.textContent = "00:00";
@@ -517,7 +560,8 @@
     const merged = mergeChunks(chunks);
     const seconds = merged.length / sampleRate;
     if (seconds < MIN_RECORDING_SECONDS) {
-      drawWaveform(new Float32Array(256));
+      waveformWrap.classList.remove("has-audio");
+      drawIdleWaveform();
       const message = "Recording is too short. Hold the mic button a little longer.";
       setStatus(message, "error");
       showToast(message, "error");
@@ -937,7 +981,7 @@
 
   loadPrefs();
   renderHistory();
-  drawWaveform(new Float32Array(256));
+  drawIdleWaveform();
   syncControls();
   refreshTelemetry();
   setInterval(refreshTelemetry, 3500);

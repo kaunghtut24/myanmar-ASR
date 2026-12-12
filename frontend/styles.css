@@ -343,7 +343,38 @@ select {
   font-size: 0.9rem;
 }
 
+.waveform-wrap {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 180px;
+}
+
+.waveform-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  background: var(--input);
+  border: 1px solid var(--border);
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.waveform-wrap.is-recording .waveform-hint,
+.waveform-wrap.has-audio .waveform-hint {
+  opacity: 0;
+}
+
 #waveform {
+  display: block;
+  width: 100%;
   background: var(--input);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -352,12 +383,23 @@ select {
 }
 
 .dropzone {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.7rem;
+  align-items: center;
   padding: 0.65rem 1rem;
   border: 1px dashed var(--border);
   border-radius: 8px;
   font-size: 0.85rem;
   color: var(--muted);
   transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.dropzone-icon {
+  grid-row: span 2;
+  font-size: 1.35rem;
+  line-height: 1;
+  opacity: 0.9;
 }
 
 .dropzone.dragover {

@@ -33,6 +33,17 @@ def test_index_wires_studio_assets():
     assert 'id="toast"' in html
 
 
+def test_capture_area_has_idle_waveform_graphic():
+    html = read("index.html")
+    script = read("app.js")
+
+    assert 'id="waveform-wrap"' in html
+    assert "waveform-hint" in html
+    assert "dropzone-icon" in html
+    assert "drawIdleWaveform" in script
+    assert 'classList.add("has-audio")' in script
+
+
 def test_history_rendering_never_uses_innerhtml():
     script = read("app.js")
 
