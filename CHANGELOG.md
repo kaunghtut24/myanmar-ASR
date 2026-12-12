@@ -4,7 +4,10 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-12
+
+Initial release: a local-first Burmese ↔ English speech studio built on Nara
+SAR, Hy-MT3-7B, and Nara Mini v1.
 
 ### Added
 
@@ -34,3 +37,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   GGUF filename fallback, optional model requirements, and post-download
   verification; `run.bat` launcher with dependency checks and health-gated
   browser open; improved `scripts/dev.ps1` with `-Open` and reload controls.
+- Phase 8: path-containment helper, subprocess traceback sanitization, CORS
+  locked to loopback, declared-size precheck before streaming uploads,
+  startup model/disk checks, telemetry `warnings`, transcript logging opt-in,
+  shared fake-engine fixtures, 43 new offline tests (138 total), and a
+  Windows CI workflow with `requirements-ci.txt`, issue forms, and a PR
+  template.

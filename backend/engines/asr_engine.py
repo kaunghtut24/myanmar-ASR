@@ -8,6 +8,7 @@ UTF-8 enforced on Windows and parses its JSON output.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -15,6 +16,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from backend.config import settings
+from backend.engines.process_utils import summarize_process_error
+
+logger = logging.getLogger("nara_hy.asr")
 
 
 class ASRError(Exception):
@@ -184,7 +188,11 @@ class NaraSarASREngine:
                 if proc.returncode == 0:
                     return self._parse_output(proc.stdout, precision)
                 detail = (proc.stderr or proc.stdout or detail).strip()
-            raise ASRExecutionError(f"Nara SAR failed: {detail[-800:]}")
+            logger.warning("Nara SAR failed (exit %s): %s", proc.returncode, detail[-4000:])
+            summary = summarize_process_error(
+                proc.stderr, proc.stdout, fallback="unknown error"
+            )
+            raise ASRExecutionError(f"Nara SAR failed: {summary}")
 
         return self._parse_output(proc.stdout, precision)
 

@@ -27,6 +27,7 @@ import soundfile as sf
 
 from backend.config import settings
 from backend.engines.gpu_utils import get_gpu_info
+from backend.engines.process_utils import summarize_process_error
 from backend.engines.voices import DEFAULT_VOICE, NARA_VOICES
 
 logger = logging.getLogger("nara_hy.tts")
@@ -243,7 +244,13 @@ class TTSEngine:
         if proc.returncode != 0 or not output_path.exists():
             output_path.unlink(missing_ok=True)
             detail = (proc.stderr or proc.stdout or "unknown error").strip()
-            raise TTSExecutionError(f"Nara Mini failed: {detail[-800:]}")
+            logger.warning(
+                "Nara Mini failed (exit %s): %s", proc.returncode, detail[-4000:]
+            )
+            summary = summarize_process_error(
+                proc.stderr, proc.stdout, fallback="unknown error"
+            )
+            raise TTSExecutionError(f"Nara Mini failed: {summary}")
 
         if output_path.stat().st_size == 0:
             output_path.unlink(missing_ok=True)

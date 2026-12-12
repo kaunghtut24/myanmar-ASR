@@ -1,0 +1,77 @@
+name: Bug report
+description: Report a reproducible problem with Nara-Hy Studio.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please remove any private
+        transcripts, file paths, or tokens before submitting.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem and what you expected instead.
+      placeholder: Starting a translation shows "Hy-MT3 is not available" even though the GGUF file exists.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that triggers the issue.
+      placeholder: |
+        1. Run `run.bat`
+        2. Upload a 10 second WAV
+        3. Click Translate
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - ASR (Nara SAR)
+        - Translation (Hy-MT3)
+        - TTS (Nara Mini)
+        - TTS (Howard)
+        - Studio frontend
+        - Setup / launcher
+        - API / backend
+        - Other
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Paste the output of `python scripts/check_env.py` if possible.
+      placeholder: |
+        Windows version:
+        GPU / driver:
+        Python version:
+        Backend (GGUF / NF4):
+        Model quant:
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Server log excerpt. Remove absolute paths, secrets, and transcript text.
+      render: text
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues for duplicates.
+          required: true
+        - label: I removed secrets, private transcripts, and personal paths.
+          required: true

@@ -86,6 +86,7 @@ class SystemStatus(BaseModel):
     gpu: GpuInfo
     models: ModelStatus
     voices: dict[str, str]
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ErrorResponse(BaseModel):

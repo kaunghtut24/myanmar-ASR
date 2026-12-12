@@ -24,10 +24,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import __version__
+from backend import __version__, preflight
 from backend.config import (
     FRONTEND_DIR,
     OUTPUTS_DIR,
+    ROOT_DIR,
     UPLOADS_DIR,
     ensure_directories,
     settings,
@@ -65,6 +66,7 @@ from backend.engines.tts_engine import (
 )
 from backend.engines.voices import NARA_VOICES
 from backend.logging_utils import configure_logging
+from backend.paths import safe_file
 from backend.schemas import (
     ASRResponse,
     HealthResponse,
@@ -146,6 +148,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         )
     cleanup_task = asyncio.create_task(_output_cleanup_loop())
 
+    preflight.log_startup_report(
+        asr_engine,
+        mt_engine,
+        tts_engine,
+        minimum_free_gb=settings.min_free_disk_gb,
+        root=ROOT_DIR,
+    )
+
     if settings.mt_preload:
         loop = asyncio.get_running_loop()
         loop.run_in_executor(None, _safe_preload_mt)
@@ -177,6 +187,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
+        allow_origin_regex=settings.allowed_origin_regex,
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type"],
         expose_headers=["X-Request-ID"],
@@ -259,6 +270,13 @@ def create_app() -> FastAPI:
                 tts_howard_available=tts.is_howard_available(),
             ),
             voices=NARA_VOICES,
+            warnings=preflight.collect_warnings(
+                asr,
+                mt,
+                tts,
+                minimum_free_gb=settings.min_free_disk_gb,
+                root=ROOT_DIR,
+            ),
         )
 
     @app.post("/api/system/preload", tags=["system"])
@@ -326,11 +344,15 @@ def create_app() -> FastAPI:
                         loop.call_soon_threadsafe(queue.put_nowait, ("error", str(exc)))
                     except MTError as exc:
                         loop.call_soon_threadsafe(queue.put_nowait, ("error", str(exc)))
-                    except Exception as exc:  # pragma: no cover - defensive
+                    except Exception:  # pragma: no cover - defensive
                         logger.exception("Unexpected translation failure")
                         loop.call_soon_threadsafe(
                             queue.put_nowait,
-                            ("error", f"Translation failed unexpectedly: {exc}"),
+                            (
+                                "error",
+                                "Translation failed unexpectedly. "
+                                "Check the server log for details.",
+                            ),
                         )
 
                 thread = threading.Thread(
@@ -364,6 +386,7 @@ def create_app() -> FastAPI:
 
     @app.post("/api/asr", response_model=ASRResponse, tags=["asr"])
     async def transcribe_audio(
+        request: Request,
         file: UploadFile = File(...),
         engine: NaraSarASREngine = Depends(get_asr_engine),
     ) -> ASRResponse:
@@ -373,12 +396,20 @@ def create_app() -> FastAPI:
         except AudioUnsupportedError as exc:
             raise HTTPException(status_code=415, detail=str(exc)) from exc
 
+        max_bytes = settings.max_upload_mb * 1024 * 1024
+        declared = request.headers.get("content-length", "").strip()
+        # Allow a little room for multipart boundaries/headers on the wire.
+        if declared.isdigit() and int(declared) > max_bytes + 64 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Upload exceeds the {settings.max_upload_mb} MB limit.",
+            )
+
         job_id = uuid.uuid4().hex[:10]
         raw_path = UPLOADS_DIR / f"{job_id}_{safe_upload_name(file.filename)}"
         wav_path = UPLOADS_DIR / f"{job_id}_16k.wav"
         UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
-        max_bytes = settings.max_upload_mb * 1024 * 1024
         written = 0
         try:
             with raw_path.open("wb") as handle:
@@ -417,12 +448,15 @@ def create_app() -> FastAPI:
             except ASRError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-            logger.info(
-                "Transcribed %s: %.2fs audio, %d chars",
-                raw_path.name,
-                result.duration_seconds or 0.0,
-                len(result.text),
-            )
+            if settings.log_transcripts:
+                logger.info("Transcribed %s: %r", raw_path.name, result.text[:200])
+            else:
+                logger.info(
+                    "Transcribed %s: %.2fs audio, %d chars",
+                    raw_path.name,
+                    result.duration_seconds or 0.0,
+                    len(result.text),
+                )
             return ASRResponse(
                 transcript=result.text,
                 duration_seconds=result.duration_seconds,
@@ -493,9 +527,8 @@ def create_app() -> FastAPI:
         if not AUDIO_NAME_RE.fullmatch(filename):
             raise HTTPException(status_code=404, detail="Audio file not found.")
 
-        outputs_root = OUTPUTS_DIR.resolve()
-        path = (outputs_root / filename).resolve()
-        if path.parent != outputs_root or not path.is_file():
+        path = safe_file(OUTPUTS_DIR, filename)
+        if path is None:
             raise HTTPException(status_code=404, detail="Audio file not found.")
 
         return FileResponse(

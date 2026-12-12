@@ -5,10 +5,11 @@ Local-first Burmese ↔ English speech studio for Windows, powered by
 [Hy-MT3-7B](https://huggingface.co/tencent/Hy-MT3-7B) (translation), and
 [Nara Mini v1](https://huggingface.co/YeeNyunn/nara-mini-v1) (TTS).
 
-> **Status:** Phase 7. The studio is usable end to end, with one-command model
-> setup (`setup_models.py`) and a Windows launcher (`run.bat`). Record or upload
-> audio, transcribe with Nara SAR, stream Hy-MT3 translations, and synthesize
-> speech with four Nara voices (or optional Howard GPU), with live telemetry.
+> **Status:** Phase 8. The studio is usable end to end, with one-command model
+> setup (`setup_models.py`), a Windows launcher (`run.bat`), and an offline CI
+> suite. Record or upload audio, transcribe with Nara SAR, stream Hy-MT3
+> translations, and synthesize speech with four Nara voices (or optional
+> Howard GPU), with live telemetry.
 
 ## Why
 
@@ -101,6 +102,27 @@ it at any time to resume; complete files are skipped.
 `run.bat` opens `http://127.0.0.1:8000` once `/healthz` responds. Override the
 port with `NARA_HY_PORT` (and skip the browser with `NARA_HY_NO_BROWSER=1`).
 
+### Test and lint
+
+The suite is fully offline: every model engine is mocked, so no weights, CUDA,
+or network access are required.
+
+```powershell
+python -m ruff check .
+python -m pytest
+```
+
+CI runs the same commands on `windows-latest` with Python 3.12 using
+`requirements-ci.txt` (no torch, llama.cpp, or onnxruntime).
+
+## Security model
+
+- Binds to `127.0.0.1` by default and only accepts loopback CORS origins.
+- Uploads are streamed against `MAX_UPLOAD_MB`, sanitized, and deleted after
+  transcription; generated audio is name-allowlisted and path-contained.
+- Unhandled errors return a generic message plus a request ID, never a
+  traceback. Transcripts are not logged unless `LOG_TRANSCRIPTS=1`.
+
 ## Model licenses
 
 | Model | License | Notes |
@@ -119,7 +141,8 @@ weights remain under their upstream licenses.
 backend/        FastAPI app, config, and engines
 frontend/       Zero-build studio UI
 scripts/        Developer utilities (environment check, dev server)
-tests/          Offline test suite
+tests/          Offline test suite and fake engines
+.github/        CI workflow, issue forms, PR template
 docs/           Architecture, installation, API, troubleshooting
 models/         Downloaded model weights (gitignored)
 outputs/        Generated audio (gitignored)
@@ -136,7 +159,7 @@ uploads/        Temporary uploads (gitignored)
 - [x] Phase 5 — TTS
 - [x] Phase 6 — studio frontend
 - [x] Phase 7 — model setup + Windows launcher
-- [ ] Phase 8 — hardening, tests, CI
+- [x] Phase 8 — hardening, tests, CI
 - [ ] Phase 9 — docs and GitHub release
 
 ## Credits

@@ -1,0 +1,59 @@
+name: Feature request
+description: Suggest an improvement for Nara-Hy Studio.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Nara-Hy Studio is intentionally local-first and Windows-focused.
+        Features that require sending audio or text to a cloud service are out
+        of scope.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or impossible today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you would like.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - ASR (Nara SAR)
+        - Translation (Hy-MT3)
+        - TTS (Nara Mini)
+        - TTS (Howard)
+        - Studio frontend
+        - Setup / launcher
+        - API / backend
+        - Documentation
+        - Other
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds or other designs you thought about.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: This feature can work fully offline.
+          required: true

@@ -84,6 +84,10 @@ def _env_origins() -> list[str]:
     return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
 
 
+# Loopback origins on any port, so `scripts/dev.ps1 -Port 8010` still works.
+LOOPBACK_ORIGIN_REGEX = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
+
+
 class Settings(BaseModel):
     """Hardware-tuned settings for a 12 GB GPU / 64 GB RAM workstation."""
 
@@ -141,10 +145,19 @@ class Settings(BaseModel):
     output_retention_hours: int = Field(
         default_factory=lambda: _env_int("OUTPUT_RETENTION_HOURS", 24)
     )
+    min_free_disk_gb: float = Field(
+        default_factory=lambda: _env_float("MIN_FREE_DISK_GB", 2.0)
+    )
 
     # HTTP / logging
     allowed_origins: list[str] = Field(default_factory=_env_origins)
+    allowed_origin_regex: str = Field(
+        default_factory=lambda: _env_str("ALLOWED_ORIGIN_REGEX", LOOPBACK_ORIGIN_REGEX)
+    )
     log_level: str = Field(default_factory=lambda: _env_str("LOG_LEVEL", "info").lower())
+    log_transcripts: bool = Field(
+        default_factory=lambda: _env_bool("LOG_TRANSCRIPTS", False)
+    )
 
     @field_validator("mt_max_new_tokens")
     @classmethod
@@ -222,6 +235,13 @@ class Settings(BaseModel):
     def _validate_retention(cls, value: int) -> int:
         if value < 1:
             raise ValueError("OUTPUT_RETENTION_HOURS must be >= 1")
+        return value
+
+    @field_validator("min_free_disk_gb")
+    @classmethod
+    def _validate_min_free_disk(cls, value: float) -> float:
+        if not 0.0 <= value <= 1024.0:
+            raise ValueError("MIN_FREE_DISK_GB must be between 0 and 1024")
         return value
 
     @property

@@ -1,0 +1,18 @@
+# Minimal runtime surface used by the offline test suite and CI.
+# Intentionally excludes torch, llama-cpp-python, onnxruntime, and the optional
+# TTS phonemizer stack: tests mock every model engine, so CI never downloads
+# weights or needs CUDA.
+fastapi>=0.116,<1.0
+uvicorn[standard]>=0.35,<1.0
+python-multipart>=0.0.20
+pydantic>=2.11,<3.0
+python-dotenv>=1.0
+psutil>=7.0,<8.0
+
+# Audio I/O (pinned to the Nara SAR release contract)
+numpy==1.26.4
+soundfile==0.14.0
+scipy>=1.16,<2.0
+
+# Model download helper (tests exercise planning only, never the network)
+huggingface_hub>=0.30,<2.0
