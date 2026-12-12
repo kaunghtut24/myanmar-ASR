@@ -1,0 +1,5 @@
+# Optional GGUF backend for tencent/Hy-MT3-7B-GGUF (recommended on Windows
+# when a prebuilt CUDA wheel is available for your Python/GPU combination).
+# Build from source if no wheel matches:
+#   CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python
+llama-cpp-python>=0.3.38

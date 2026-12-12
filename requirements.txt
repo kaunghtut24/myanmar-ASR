@@ -1,0 +1,25 @@
+# Core web server
+fastapi>=0.116,<1.0
+uvicorn[standard]>=0.35,<1.0
+python-multipart>=0.0.20
+pydantic>=2.11,<3.0
+psutil>=7.0,<8.0
+
+# Audio I/O (pinned to the Nara SAR release contract)
+numpy==1.26.4
+soundfile==0.14.0
+scipy>=1.16,<2.0
+
+# Model download + ASR runtime
+huggingface_hub>=0.30,<2.0
+onnxruntime==1.31.1
+
+# Nara Mini v1 TTS frontend (Burmese/English phonemization)
+misaki==0.9.4
+phonemizer-fork==3.3.2
+espeakng-loader==0.2.4
+
+# NOTE: PyTorch is installed separately with the CUDA index (see README).
+# It is only required for the Transformers NF4 translation backend and the
+# optional Howard-0.6B GPU voice. GGUF + Nara SAR + Nara Mini run without it.
+# See requirements-mt.txt and requirements-gguf.txt for optional backends.

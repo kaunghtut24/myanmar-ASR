@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Models (downloaded locally, never committed)
+models/*
+!models/.gitkeep
+*.gguf
+*.onnx
+*.safetensors
+*.lm
+*.nara
+
+# Runtime artifacts
+outputs/*
+!outputs/.gitkeep
+uploads/*
+!uploads/.gitkeep
+*.log
+*.wav.tmp
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
