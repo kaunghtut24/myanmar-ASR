@@ -114,6 +114,7 @@ Re-run `setup_models.py` at any time to resume; complete files are skipped.
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/healthz` | Liveness probe |
+| GET | `/health` | Alias of `/healthz` |
 | GET | `/api/system/status` | RAM/GPU telemetry, model readiness, warnings |
 | POST | `/api/system/preload` | Load the translation model now |
 | POST | `/api/system/unload-gpu` | Free translation + Howard VRAM |

@@ -57,3 +57,5 @@ SAR, Hy-MT3-7B, and Nara Mini v1.
   generated speech shows a decoded waveform with a live playhead.
 - Static UI assets are revalidated (`Cache-Control: no-cache`) and versioned so
   fixes appear after a server restart without a manual hard refresh.
+- Added `GET /health` as an alias of `/healthz` so conventional probes no longer
+  log 404s.

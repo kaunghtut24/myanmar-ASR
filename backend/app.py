@@ -210,7 +210,7 @@ def create_app() -> FastAPI:
             response.headers["Cache-Control"] = "no-cache"
         log_level = (
             logging.DEBUG
-            if request.url.path in {"/healthz", "/api/system/status"}
+            if request.url.path in {"/healthz", "/health", "/api/system/status"}
             else logging.INFO
         )
         logger.log(
@@ -242,12 +242,20 @@ def create_app() -> FastAPI:
             },
         )
 
-    @app.get("/healthz", response_model=HealthResponse, tags=["system"])
-    def healthz() -> HealthResponse:
+    def _liveness() -> HealthResponse:
         return HealthResponse(
             version=__version__,
             uptime_seconds=round(time.monotonic() - STARTED_AT, 1),
         )
+
+    @app.get("/healthz", response_model=HealthResponse, tags=["system"])
+    def healthz() -> HealthResponse:
+        return _liveness()
+
+    @app.get("/health", response_model=HealthResponse, include_in_schema=False)
+    def health_alias() -> HealthResponse:
+        """Conventional alias for probes that expect `/health`."""
+        return _liveness()
 
     @app.get("/api/system/status", response_model=SystemStatus, tags=["system"])
     def system_status(

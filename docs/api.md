@@ -11,6 +11,7 @@ Base URL: `http://127.0.0.1:8000` (override the port with `NARA_HY_PORT`).
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/healthz` | Liveness probe |
+| GET | `/health` | Alias of `/healthz` for conventional probes |
 | GET | `/api/system/status` | RAM/GPU telemetry, model readiness, warnings |
 | POST | `/api/system/preload` | Load the translation model now |
 | POST | `/api/system/unload-gpu` | Free translation + Howard VRAM |
@@ -33,7 +34,8 @@ Requests over a limit return HTTP `413`.
 
 ## `GET /healthz`
 
-No models are touched; safe for container/process probes.
+No models are touched; safe for container/process probes. `/health` is an
+identical alias for tools that expect that path.
 
 ```json
 {"status": "ok", "version": "0.1.0", "uptime_seconds": 42.3}

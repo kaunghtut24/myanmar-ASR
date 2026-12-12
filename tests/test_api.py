@@ -16,6 +16,17 @@ def test_healthz_is_lightweight(api_client):
     assert body["uptime_seconds"] >= 0
 
 
+def test_health_alias_matches_healthz(api_client):
+    client, _, _ = api_client
+
+    alias = client.get("/health")
+    canonical = client.get("/healthz")
+
+    assert alias.status_code == 200
+    assert alias.json()["status"] == "ok"
+    assert alias.json()["version"] == canonical.json()["version"]
+
+
 def test_every_response_carries_a_request_id(api_client):
     client, _, _ = api_client
 
