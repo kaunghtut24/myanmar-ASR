@@ -23,3 +23,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
   translation streaming with GPU serialization, `/api/system/status`,
   `/api/system/preload`, `/api/system/unload-gpu`, GPU telemetry, and 21
   additional offline tests.
+- Phase 5: Nara Mini v1 TTS adapter with voice fallback, optional Howard-0.6B
+  GPU engine with VRAM guards, `/api/tts`, safelisted `/api/audio/{filename}`,
+  output retention cleanup, and 34 additional offline tests.

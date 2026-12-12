@@ -47,6 +47,15 @@ class ASRResponse(BaseModel):
     duration_seconds: float | None = None
 
 
+class TTSResponse(BaseModel):
+    """Result of a speech synthesis request."""
+
+    audio_url: str
+    voice: str
+    engine: Literal["nara-mini", "howard-gpu"]
+    duration_seconds: float | None = None
+
+
 class GpuInfo(BaseModel):
     """CUDA telemetry snapshot."""
 

@@ -1,8 +1,8 @@
 """FastAPI application entry point.
 
 Provides configuration, logging, CORS, request IDs, health and telemetry
-endpoints, ASR and streaming translation routes, and static frontend serving.
-TTS routes are added in Phase 5.
+endpoints, ASR, streaming translation, TTS and audio-serving routes, retention
+cleanup, and static frontend serving.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -24,7 +25,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Streamin
 from fastapi.staticfiles import StaticFiles
 
 from backend import __version__
-from backend.config import FRONTEND_DIR, UPLOADS_DIR, ensure_directories, settings
+from backend.config import (
+    FRONTEND_DIR,
+    OUTPUTS_DIR,
+    UPLOADS_DIR,
+    ensure_directories,
+    settings,
+)
 from backend.engines.asr_engine import (
     ASRError,
     ASRExecutionError,
@@ -47,6 +54,15 @@ from backend.engines.mt_engine import (
     MTModelNotReady,
     mt_engine,
 )
+from backend.engines.tts_engine import (
+    TTSEngine,
+    TTSError,
+    TTSExecutionError,
+    TTSModelNotReady,
+    cleanup_outputs,
+    resolve_voice,
+    tts_engine,
+)
 from backend.engines.voices import NARA_VOICES
 from backend.logging_utils import configure_logging
 from backend.schemas import (
@@ -55,10 +71,13 @@ from backend.schemas import (
     ModelStatus,
     SystemStatus,
     TranslateRequest,
+    TTSRequest,
+    TTSResponse,
 )
 
 STARTED_AT = time.monotonic()
 logger = logging.getLogger("nara_hy.app")
+AUDIO_NAME_RE = re.compile(r"^tts_[a-f0-9]{10}\.wav$")
 
 
 def get_asr_engine() -> NaraSarASREngine:
@@ -71,8 +90,23 @@ def get_mt_engine() -> HyMT3Engine:
     return mt_engine
 
 
+def get_tts_engine() -> TTSEngine:
+    """Dependency hook so tests can replace the TTS engine."""
+    return tts_engine
+
+
 def _sse(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+
+async def _output_cleanup_loop() -> None:
+    """Periodically delete generated audio older than the retention window."""
+    while True:
+        await asyncio.sleep(3600)
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(
+                cleanup_outputs, OUTPUTS_DIR, settings.output_retention_hours
+            )
 
 
 def _safe_preload_mt() -> None:
@@ -106,6 +140,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             gpu.free_vram_gb,
         )
 
+    with contextlib.suppress(Exception):
+        await asyncio.to_thread(
+            cleanup_outputs, OUTPUTS_DIR, settings.output_retention_hours
+        )
+    cleanup_task = asyncio.create_task(_output_cleanup_loop())
+
     if settings.mt_preload:
         loop = asyncio.get_running_loop()
         loop.run_in_executor(None, _safe_preload_mt)
@@ -113,8 +153,13 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        cleanup_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await cleanup_task
         with contextlib.suppress(Exception):
             mt_engine.unload()
+        with contextlib.suppress(Exception):
+            tts_engine.unload_gpu_tts()
         logger.info("Nara-Hy Studio shutting down")
 
 
@@ -194,15 +239,11 @@ def create_app() -> FastAPI:
     def system_status(
         asr: NaraSarASREngine = Depends(get_asr_engine),
         mt: HyMT3Engine = Depends(get_mt_engine),
+        tts: TTSEngine = Depends(get_tts_engine),
     ) -> SystemStatus:
         """RAM/VRAM telemetry plus model readiness flags."""
         memory = psutil.virtual_memory()
         gpu = get_gpu_info()
-
-        nara_mini_script = settings.nara_mini_dir / "synthesize.py"
-        howard_available = settings.howard_enabled and any(
-            settings.howard_dir.glob("*.safetensors")
-        )
 
         return SystemStatus(
             ram_used_gb=round(memory.used / (1024**3), 1),
@@ -214,8 +255,8 @@ def create_app() -> FastAPI:
                 asr_ready=asr.is_ready(),
                 mt_loaded=mt.is_loaded(),
                 mt_backend=mt.backend_active or mt.resolve_backend(),
-                tts_nara_ready=nara_mini_script.exists(),
-                tts_howard_available=howard_available,
+                tts_nara_ready=tts.is_nara_ready(),
+                tts_howard_available=tts.is_howard_available(),
             ),
             voices=NARA_VOICES,
         )
@@ -236,12 +277,14 @@ def create_app() -> FastAPI:
     @app.post("/api/system/unload-gpu", tags=["system"])
     async def unload_gpu(
         mt: HyMT3Engine = Depends(get_mt_engine),
+        tts: TTSEngine = Depends(get_tts_engine),
     ) -> dict[str, float | str]:
-        """Release translation (and later Howard) GPU memory and report freed VRAM."""
+        """Release translation and Howard GPU memory, and report freed VRAM."""
         before_gpu = get_gpu_info()
         before_free = before_gpu.free_vram_gb if before_gpu.available else 0.0
 
         await asyncio.to_thread(mt.unload)
+        await asyncio.to_thread(tts.unload_gpu_tts)
 
         after_gpu = get_gpu_info()
         after_free = after_gpu.free_vram_gb if after_gpu.available else 0.0
@@ -387,6 +430,79 @@ def create_app() -> FastAPI:
         finally:
             raw_path.unlink(missing_ok=True)
             wav_path.unlink(missing_ok=True)
+
+    @app.post("/api/tts", response_model=TTSResponse, tags=["tts"])
+    async def synthesize_speech(
+        payload: TTSRequest,
+        engine: TTSEngine = Depends(get_tts_engine),
+    ) -> TTSResponse:
+        """Synthesize speech with Nara Mini (CPU) or Howard (optional GPU)."""
+        text = payload.text.strip()
+        if len(text) > settings.max_text_chars:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Text is too long ({len(text)} chars); the limit is "
+                f"{settings.max_text_chars}.",
+            )
+
+        voice = resolve_voice(payload.voice)
+        output_name = f"tts_{uuid.uuid4().hex[:10]}.wav"
+        output_path = OUTPUTS_DIR / output_name
+        OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
+
+        try:
+            if payload.engine == "howard-gpu":
+                async with gpu_semaphore:
+                    result = await asyncio.to_thread(
+                        engine.synthesize, text, voice, output_path, payload.engine
+                    )
+            else:
+                result = await asyncio.to_thread(
+                    engine.synthesize, text, voice, output_path, payload.engine
+                )
+        except TTSModelNotReady as exc:
+            output_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except TTSExecutionError as exc:
+            output_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except TTSError as exc:
+            output_path.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception:
+            output_path.unlink(missing_ok=True)
+            raise
+
+        logger.info(
+            "Synthesized %s with %s/%s (%.2fs)",
+            output_name,
+            result.engine,
+            result.voice,
+            result.duration_seconds or 0.0,
+        )
+        return TTSResponse(
+            audio_url=f"/api/audio/{output_name}",
+            voice=result.voice,
+            engine=payload.engine,
+            duration_seconds=result.duration_seconds,
+        )
+
+    @app.get("/api/audio/{filename}", tags=["tts"])
+    def get_audio(filename: str) -> FileResponse:
+        """Serve a generated TTS WAV with strict name and containment checks."""
+        if not AUDIO_NAME_RE.fullmatch(filename):
+            raise HTTPException(status_code=404, detail="Audio file not found.")
+
+        outputs_root = OUTPUTS_DIR.resolve()
+        path = (outputs_root / filename).resolve()
+        if path.parent != outputs_root or not path.is_file():
+            raise HTTPException(status_code=404, detail="Audio file not found.")
+
+        return FileResponse(
+            path,
+            media_type="audio/wav",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
 
     @app.get("/", include_in_schema=False, response_model=None)
     def index() -> FileResponse | HTMLResponse:

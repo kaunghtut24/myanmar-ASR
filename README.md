@@ -5,9 +5,10 @@ Local-first Burmese ↔ English speech studio for Windows, powered by
 [Hy-MT3-7B](https://huggingface.co/tencent/Hy-MT3-7B) (translation), and
 [Nara Mini v1](https://huggingface.co/YeeNyunn/nara-mini-v1) (TTS).
 
-> **Status:** Phase 4. Speech-to-text (`POST /api/asr`) and streaming
-> translation (`POST /api/translate/stream`, GGUF or NF4) are wired up, along
-> with live system telemetry and GPU unload; TTS lands in Phases 5–6.
+> **Status:** Phase 5. The full backend is wired up: speech-to-text
+> (`POST /api/asr`), streaming translation (GGUF or NF4), text-to-speech with
+> four Nara voices plus optional Howard GPU, safe audio serving, retention
+> cleanup, and live telemetry. The studio frontend lands in Phase 6.
 
 ## Why
 
@@ -117,7 +118,7 @@ uploads/        Temporary uploads (gitignored)
 - [x] Phase 2 — backend foundation
 - [x] Phase 3 — audio normalization + ASR
 - [x] Phase 4 — Hy-MT3 streaming translation
-- [ ] Phase 5 — TTS
+- [x] Phase 5 — TTS
 - [ ] Phase 6 — studio frontend
 - [ ] Phase 7 — model setup + Windows launcher
 - [ ] Phase 8 — hardening, tests, CI
