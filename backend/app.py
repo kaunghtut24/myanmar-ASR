@@ -7,24 +7,45 @@ and telemetry endpoints are added in later phases.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import __version__
-from backend.config import FRONTEND_DIR, ensure_directories, settings
+from backend.config import FRONTEND_DIR, UPLOADS_DIR, ensure_directories, settings
+from backend.engines.asr_engine import (
+    ASRError,
+    ASRExecutionError,
+    ASRModelNotReady,
+    NaraSarASREngine,
+    asr_engine,
+)
+from backend.engines.audio_utils import (
+    AudioError,
+    AudioTooLongError,
+    AudioUnsupportedError,
+    allowed_audio_suffix,
+    normalize_to_16k_mono_wav,
+    safe_upload_name,
+)
 from backend.logging_utils import configure_logging
-from backend.schemas import HealthResponse
+from backend.schemas import ASRResponse, HealthResponse
 
 STARTED_AT = time.monotonic()
 logger = logging.getLogger("nara_hy.app")
+
+
+def get_asr_engine() -> NaraSarASREngine:
+    """Dependency hook so tests can replace the ASR engine."""
+    return asr_engine
 
 
 @asynccontextmanager
@@ -117,6 +138,75 @@ def create_app() -> FastAPI:
             version=__version__,
             uptime_seconds=round(time.monotonic() - STARTED_AT, 1),
         )
+
+    @app.post("/api/asr", response_model=ASRResponse, tags=["asr"])
+    async def transcribe_audio(
+        file: UploadFile = File(...),
+        engine: NaraSarASREngine = Depends(get_asr_engine),
+    ) -> ASRResponse:
+        """Transcribe an uploaded recording with Nara SAR (CPU)."""
+        try:
+            allowed_audio_suffix(file.filename)
+        except AudioUnsupportedError as exc:
+            raise HTTPException(status_code=415, detail=str(exc)) from exc
+
+        job_id = uuid.uuid4().hex[:10]
+        raw_path = UPLOADS_DIR / f"{job_id}_{safe_upload_name(file.filename)}"
+        wav_path = UPLOADS_DIR / f"{job_id}_16k.wav"
+        UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+        max_bytes = settings.max_upload_mb * 1024 * 1024
+        written = 0
+        try:
+            with raw_path.open("wb") as handle:
+                while chunk := await file.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > max_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"Upload exceeds the {settings.max_upload_mb} MB limit.",
+                        )
+                    handle.write(chunk)
+
+            if written == 0:
+                raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+
+            try:
+                await asyncio.to_thread(
+                    normalize_to_16k_mono_wav,
+                    raw_path,
+                    wav_path,
+                    settings.max_audio_seconds,
+                )
+            except AudioTooLongError as exc:
+                raise HTTPException(status_code=413, detail=str(exc)) from exc
+            except AudioUnsupportedError as exc:
+                raise HTTPException(status_code=415, detail=str(exc)) from exc
+            except AudioError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+            try:
+                result = await asyncio.to_thread(engine.transcribe, wav_path)
+            except ASRModelNotReady as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            except ASRExecutionError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            except ASRError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+            logger.info(
+                "Transcribed %s: %.2fs audio, %d chars",
+                raw_path.name,
+                result.duration_seconds or 0.0,
+                len(result.text),
+            )
+            return ASRResponse(
+                transcript=result.text,
+                duration_seconds=result.duration_seconds,
+            )
+        finally:
+            raw_path.unlink(missing_ok=True)
+            wav_path.unlink(missing_ok=True)
 
     @app.get("/", include_in_schema=False, response_model=None)
     def index() -> FileResponse | HTMLResponse:

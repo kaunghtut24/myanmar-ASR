@@ -16,3 +16,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Phase 2: environment-driven settings, UTF-8-safe logging, Pydantic API
   schemas, FastAPI app skeleton with CORS, request IDs, `/healthz`, static
   frontend serving, and `scripts/dev.ps1`.
+- Phase 3: 16 kHz mono WAV normalization with ffmpeg fallback, Nara SAR
+  subprocess adapter with UTF-8 enforcement, `POST /api/asr` with upload and
+  duration limits, and 34 offline tests.
