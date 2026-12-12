@@ -18,6 +18,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
   `stage` flags on `/api/asr` and `/api/tts`, `TRAINING_DATA_DIR` setting,
   isolated `requirements-train.txt`, and `data/` gitignore rules. Training
   loop and ONNX/GGUF export follow in Stage 2.
+- Phase 10 (Stage 2): LoRA training scripts for SAR and STS
+  (`scripts/train_sar.py`, `scripts/train_sts.py`) with dry-run plans, merged
+  ONNX export + verification (`backend/training.py`), a direct ONNX CTC ASR
+  engine used automatically when a fine-tuned export exists, an ONNX STS
+  embedding engine, `NARA_SAR_FINETUNED_DIR`/`STS_MODEL_DIR` settings, and
+  `docs/training.md`. GGUF export is reported as skipped for CTC/encoder
+  bases (ONNX is the supported path).
 
 ## [0.1.0] - 2026-12-12
 

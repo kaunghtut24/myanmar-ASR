@@ -121,6 +121,14 @@ class Settings(BaseModel):
     nara_sar_dir: Path = Field(
         default_factory=lambda: _env_path("NARA_SAR_DIR", MODELS_DIR / "nara-sar")
     )
+    nara_sar_finetuned_dir: Path = Field(
+        default_factory=lambda: _env_path(
+            "NARA_SAR_FINETUNED_DIR", MODELS_DIR / "nara-sar-finetuned"
+        )
+    )
+    sts_model_dir: Path = Field(
+        default_factory=lambda: _env_path("STS_MODEL_DIR", MODELS_DIR / "sts-myanmar")
+    )
     nara_mini_dir: Path = Field(
         default_factory=lambda: _env_path("NARA_MINI_DIR", MODELS_DIR / "nara-mini-v1")
     )

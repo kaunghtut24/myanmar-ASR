@@ -8,9 +8,9 @@
 #   pip install torch --index-url https://download.pytorch.org/whl/cu128
 #   pip install -r requirements-train.txt
 #
-# Training itself (scripts/train_sar.py, scripts/train_sts.py) arrives in
-# Stage 2; Stage 1 only needs data preparation, which runs on the base
-# requirements alone (soundfile is already pinned there).
+# Training itself lives in scripts/train_sar.py and scripts/train_sts.py
+# (Phase 10 Stage 2, LoRA + ONNX export). Data preparation
+# (scripts/prep_myanmar_data.py) runs on the base requirements alone.
 transformers>=4.48,<6.0
 peft>=0.14,<1.0
 datasets>=3.2,<5.0

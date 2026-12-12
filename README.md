@@ -174,6 +174,7 @@ All settings are optional environment variables; copy
 - [Architecture](docs/architecture.md) — data flow and model contracts
 - [API reference](docs/api.md) — endpoints, SSE, error codes
 - [Troubleshooting](docs/troubleshooting.md) — CUDA, ffmpeg, OOM, ports
+- [Training Myanmar models](docs/training.md) — data prep, LoRA, ONNX export
 - [Contributing](CONTRIBUTING.md) — dev setup and PR checklist
 - [Security](SECURITY.md) — threat model and reporting
 
@@ -215,6 +216,8 @@ weights remain under their upstream licenses and are not distributed here.
 - [x] Phase 7 — model setup + Windows launcher
 - [x] Phase 8 — hardening, tests, CI
 - [x] Phase 9 — documentation and release preparation
+- [x] Phase 10 (Stage 1) — training-data staging + prep pipeline
+- [x] Phase 10 (Stage 2) — LoRA training + ONNX export engines
 
 ## Credits
 

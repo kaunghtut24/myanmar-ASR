@@ -62,6 +62,19 @@ class NaraSarASREngine:
     def effective_threads(self) -> int:
         return self.threads if self.threads is not None else settings.resolved_cpu_threads
 
+    @property
+    def _is_onnx_export(self) -> bool:
+        # A fine-tuned Stage 2 export (model.onnx + vocab) without the
+        # upstream transcribe.py runner takes the direct ONNX path.
+        return (self.model_dir / "model.onnx").is_file() and not self.script_path.exists()
+
+    def _onnx_engine(self):
+        if getattr(self, "_onnx", None) is None:
+            from backend.engines.onnx_ctc_asr import OnnxCtcASREngine
+
+            self._onnx = OnnxCtcASREngine(self.model_dir)
+        return self._onnx
+
     def required_files(self, precision: str = "int8") -> tuple[Path, ...]:
         acoustic = "acoustic.onnx" if precision == "int8" else "acoustic-fp32.onnx"
         return (
@@ -73,6 +86,8 @@ class NaraSarASREngine:
         )
 
     def missing_files(self, precision: str = "int8") -> list[Path]:
+        if self._is_onnx_export:
+            return self._onnx_engine().missing_files()
         return [path for path in self.required_files(precision) if not path.exists()]
 
     def is_ready(self, precision: str = "int8") -> bool:
@@ -167,6 +182,9 @@ class NaraSarASREngine:
         if not wav_path.exists():
             raise ASRError(f"Audio file not found: {wav_path.name}")
 
+        if self._is_onnx_export:
+            return self._onnx_engine().transcribe(wav_path)
+
         if precision not in {"int8", "fp32"}:
             raise ASRError("ASR precision must be 'int8' or 'fp32'.")
 
@@ -197,4 +215,12 @@ class NaraSarASREngine:
         return self._parse_output(proc.stdout, precision)
 
 
-asr_engine = NaraSarASREngine()
+def _default_asr_model_dir() -> Path:
+    """Prefer a verified fine-tuned ONNX export, else the upstream model."""
+    finetuned = settings.nara_sar_finetuned_dir
+    if (finetuned / "model.onnx").is_file():
+        return finetuned
+    return settings.nara_sar_dir
+
+
+asr_engine = NaraSarASREngine(model_dir=_default_asr_model_dir())
