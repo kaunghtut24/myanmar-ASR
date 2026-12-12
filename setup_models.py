@@ -152,6 +152,8 @@ def build_checks(args: argparse.Namespace, models_dir: Path) -> list[Check]:
     if not args.skip_tts:
         mini_dir = models_dir / "nara-mini-v1"
         checks.append(Check("nara-mini-v1/synthesize.py", mini_dir / "synthesize.py"))
+        for name in ("frontend/__init__.py", "frontend/nara_frontend.py", "frontend/english.py"):
+            checks.append(Check(f"nara-mini-v1/{name}", mini_dir / name))
         for voice in NARA_VOICES:
             voice_dir = mini_dir / "onnx" / voice
             for name in ("encoder.onnx", "decoder.onnx", "voice.json"):
@@ -313,7 +315,25 @@ def download_stt(models_dir: Path, args: argparse.Namespace) -> None:
 def download_tts(models_dir: Path, args: argparse.Namespace) -> None:
     print("\n[TTS] Nara Mini v1 (CPU, ONNX, four voices)")
     target = models_dir / "nara-mini-v1"
-    download_snapshot(NARA_MINI_REPO, target, args.retries)
+    # The repo also ships training weights and per-voice .nara packages
+    # (~2 GB). The runtime only needs the ONNX voices and frontend code.
+    download_snapshot(
+        NARA_MINI_REPO,
+        target,
+        args.retries,
+        allow_patterns=[
+            "synthesize.py",
+            "frontend/*",
+            "onnx/*",
+            "requirements.txt",
+            "config.json",
+            "inference_config.json",
+            "LICENSE",
+            "NOTICE",
+            "README.md",
+            "SHA256SUMS",
+        ],
+    )
     install_model_requirements(target, args.install_requirements)
 
 

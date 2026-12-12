@@ -63,9 +63,9 @@ pip install -r requirements-dev.txt
 # 4. ffmpeg (for mp3/m4a/webm/mp4 uploads; microphone input does not need it)
 scoop install ffmpeg
 
-# 5. Optional translation backends
-pip install -r requirements-gguf.txt   # recommended on Windows
-# or
+# 5. Optional translation backends (choose one)
+pip install -r requirements-gguf.txt   # recommended: prebuilt CUDA 12.4 wheel
+# or (requires CUDA PyTorch first)
 pip install -r requirements-mt.txt     # Transformers 4-bit NF4
 ```
 

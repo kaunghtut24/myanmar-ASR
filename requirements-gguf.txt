@@ -1,5 +1,13 @@
-# Optional GGUF backend for tencent/Hy-MT3-7B-GGUF (recommended on Windows
-# when a prebuilt CUDA wheel is available for your Python/GPU combination).
-# Build from source if no wheel matches:
-#   CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python
-llama-cpp-python>=0.3.38
+# Optional GGUF backend for tencent/Hy-MT3-7B-GGUF.
+#
+# Windows + Python 3.12: install the prebuilt CUDA 12.4 wheel. CUDA 12.x
+# drivers are backward-compatible, so this also works with the CUDA 12.9
+# toolkit. 0.3.37 is the newest version published as a Windows cp312 wheel.
+#
+#   pip install -r requirements-gguf.txt
+#
+# For a newer llama-cpp-python, build from source with the CUDA toolkit:
+#   $env:CMAKE_ARGS="-DGGML_CUDA=on"
+#   pip install llama-cpp-python --no-binary llama-cpp-python --upgrade
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
+llama-cpp-python==0.3.37

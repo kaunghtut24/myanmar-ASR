@@ -68,6 +68,7 @@ def test_build_checks_lists_core_files(tmp_path):
     assert "nara-sar/transcribe.py" in labels
     assert "nara-sar/onnx/acoustic.onnx" in labels
     assert "nara-mini-v1/synthesize.py" in labels
+    assert "nara-mini-v1/frontend/nara_frontend.py" in labels
     assert "nara-mini-v1/onnx/shoon/encoder.onnx" in labels
     assert any("Q4_K_M" in label for label in labels)
     assert not any("acoustic-fp32" in label for label in labels)
@@ -175,3 +176,24 @@ def test_parse_args_rejects_bad_retry_count():
         assert exc.code == 2
     else:  # pragma: no cover
         raise AssertionError("expected argparse to reject --retries 0")
+
+
+def test_tts_download_skips_training_weights_and_packages(tmp_path, monkeypatch):
+    seen: dict[str, object] = {}
+
+    def fake_snapshot(repo_id, target, attempts, allow_patterns=None):
+        seen["repo"] = repo_id
+        seen["patterns"] = list(allow_patterns or [])
+        return target
+
+    monkeypatch.setattr(sm, "download_snapshot", fake_snapshot)
+
+    sm.download_tts(tmp_path, make_args())
+
+    assert seen["repo"] == sm.NARA_MINI_REPO
+    patterns = seen["patterns"]
+    assert "onnx/*" in patterns
+    assert "frontend/*" in patterns
+    assert not any("weights" in pattern for pattern in patterns)
+    assert not any("packages" in pattern for pattern in patterns)
+
