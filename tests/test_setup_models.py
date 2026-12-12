@@ -88,6 +88,18 @@ def test_build_checks_includes_optional_models(tmp_path):
     assert "howard-0.6b/*.safetensors" in labels
 
 
+def test_build_checks_allows_empty_frontend_init(tmp_path):
+    checks = {check.label: check for check in sm.build_checks(make_args(), tmp_path)}
+
+    init_check = checks["nara-mini-v1/frontend/__init__.py"]
+    assert init_check.min_bytes == 0
+    assert sm.check_ok(init_check) is False
+
+    init_check.path.parent.mkdir(parents=True, exist_ok=True)
+    init_check.path.write_bytes(b"")
+    assert sm.check_ok(init_check) is True
+
+
 def test_find_local_gguf_prefers_exact_then_glob(tmp_path):
     assert sm.find_local_gguf(tmp_path, "Q4_K_M") is None
 

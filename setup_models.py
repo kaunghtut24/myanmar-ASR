@@ -153,7 +153,14 @@ def build_checks(args: argparse.Namespace, models_dir: Path) -> list[Check]:
         mini_dir = models_dir / "nara-mini-v1"
         checks.append(Check("nara-mini-v1/synthesize.py", mini_dir / "synthesize.py"))
         for name in ("frontend/__init__.py", "frontend/nara_frontend.py", "frontend/english.py"):
-            checks.append(Check(f"nara-mini-v1/{name}", mini_dir / name))
+            checks.append(
+                Check(
+                    f"nara-mini-v1/{name}",
+                    mini_dir / name,
+                    # __init__.py is legitimately empty.
+                    min_bytes=0 if name.endswith("__init__.py") else 1,
+                )
+            )
         for voice in NARA_VOICES:
             voice_dir = mini_dir / "onnx" / voice
             for name in ("encoder.onnx", "decoder.onnx", "voice.json"):
