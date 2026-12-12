@@ -375,7 +375,13 @@ select {
 #waveform {
   display: block;
   width: 100%;
-  background: var(--input);
+  background-color: var(--input);
+  /* Visible fallback if scripting is blocked; the canvas draws live bars above it. */
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(59, 130, 246, 0.12) 0 2px,
+    transparent 2px 7px
+  );
   border: 1px solid var(--border);
   border-radius: 8px;
   max-width: 100%;
@@ -481,15 +487,31 @@ select {
 .tts-player {
   margin-top: 0.75rem;
   display: flex;
-  align-items: center;
-  gap: 0.6rem;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .tts-player[hidden] {
   display: none;
 }
 
-.tts-player audio {
+#playback-waveform {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: rgba(59, 130, 246, 0.08);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.tts-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.tts-controls audio {
+  flex: 1 1 auto;
   width: 100%;
   height: 38px;
 }

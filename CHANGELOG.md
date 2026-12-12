@@ -50,3 +50,10 @@ SAR, Hy-MT3-7B, and Nara Mini v1.
   for request flow, concurrency, and backend selection; `CONTRIBUTING.md`,
   `SECURITY.md`, README rewrite with screenshots and memory budget; secret and
   large-file checks ahead of the `v0.1.0` release.
+
+### Fixed
+
+- The capture card now draws an idle waveform instead of two empty boxes, and
+  generated speech shows a decoded waveform with a live playhead.
+- Static UI assets are revalidated (`Cache-Control: no-cache`) and versioned so
+  fixes appear after a server restart without a manual hard refresh.

@@ -44,6 +44,17 @@ def test_capture_area_has_idle_waveform_graphic():
     assert 'classList.add("has-audio")' in script
 
 
+def test_playback_waveform_is_wired():
+    html = read("index.html")
+    script = read("app.js")
+
+    assert 'id="playback-waveform"' in html
+    assert "drawPlaybackWaveform" in script
+    assert "loadPlaybackWaveform" in script
+    assert "decodeAudioData" in script
+    assert 'audioOut.addEventListener("play"' in script
+
+
 def test_history_rendering_never_uses_innerhtml():
     script = read("app.js")
 

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b0f17" />
   <title>Nara-Hy Studio · Local Burmese ↔ English Speech</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
 </head>
 <body>
   <a class="skip-link" href="#source-text">Skip to transcript</a>
@@ -137,8 +137,16 @@
         ></textarea>
 
         <div class="tts-player" id="tts-player" hidden>
-          <audio id="audio-out" controls preload="none"></audio>
-          <a id="download-wav" class="btn ghost small" download="translated.wav">⬇ WAV</a>
+          <canvas
+            id="playback-waveform"
+            width="420"
+            height="52"
+            aria-hidden="true"
+          ></canvas>
+          <div class="tts-controls">
+            <audio id="audio-out" controls preload="none"></audio>
+            <a id="download-wav" class="btn ghost small" download="translated.wav">⬇ WAV</a>
+          </div>
         </div>
       </div>
     </section>
@@ -169,6 +177,6 @@
     <p class="noscript">Nara-Hy Studio needs JavaScript enabled for microphone capture and streaming translation.</p>
   </noscript>
 
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
 </body>
 </html>

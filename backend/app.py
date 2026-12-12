@@ -205,6 +205,9 @@ def create_app() -> FastAPI:
 
         elapsed_ms = (time.perf_counter() - started) * 1000
         response.headers["X-Request-ID"] = request_id
+        # Local app: never let a browser serve stale UI assets after an update.
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
         log_level = (
             logging.DEBUG
             if request.url.path in {"/healthz", "/api/system/status"}

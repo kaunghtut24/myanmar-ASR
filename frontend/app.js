@@ -24,6 +24,8 @@
   const waveformCanvas = el("waveform");
   const ctx2d = waveformCanvas.getContext("2d");
   const waveformWrap = el("waveform-wrap");
+  const playbackCanvas = el("playback-waveform");
+  const playbackCtx = playbackCanvas.getContext("2d");
   const sourceText = el("source-text");
   const targetText = el("target-text");
   const targetLang = el("target-lang");
@@ -61,6 +63,9 @@
   let busy = false;
   let activeController = null;
   let toastTimer = null;
+  let playbackPeaks = [];
+  let playbackFrame = null;
+  let playbackDecodeToken = 0;
 
   // ---------------------------------------------------------------- status
 
@@ -379,6 +384,133 @@
     ctx2d.globalAlpha = 1;
   }
 
+  // ---------------------------------------------------- playback waveform
+
+  function currentPlaybackProgress() {
+    const duration = audioOut.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return 0;
+    return Math.min(1, (audioOut.currentTime || 0) / duration);
+  }
+
+  function drawPlaybackWaveform(progress = 0) {
+    const width = playbackCanvas.width;
+    const height = playbackCanvas.height;
+    const middle = height / 2;
+    playbackCtx.clearRect(0, 0, width, height);
+
+    playbackCtx.strokeStyle = "rgba(128, 140, 160, 0.25)";
+    playbackCtx.lineWidth = 1;
+    playbackCtx.beginPath();
+    playbackCtx.moveTo(0, middle);
+    playbackCtx.lineTo(width, middle);
+    playbackCtx.stroke();
+
+    if (!playbackPeaks.length) {
+      playbackCtx.fillStyle = cssColor("--muted", "#8ea0bd");
+      playbackCtx.globalAlpha = 0.7;
+      playbackCtx.font = "12px system-ui, sans-serif";
+      playbackCtx.textAlign = "center";
+      playbackCtx.textBaseline = "middle";
+      playbackCtx.fillText(
+        "Playback waveform appears after speech is generated",
+        width / 2,
+        middle,
+      );
+      playbackCtx.globalAlpha = 1;
+      return;
+    }
+
+    const bars = playbackPeaks.length;
+    const slot = width / bars;
+    const playedX = Math.max(0, Math.min(1, progress)) * width;
+    const accent = cssColor("--accent", "#3b82f6");
+    const muted = cssColor("--muted", "#8ea0bd");
+
+    for (let i = 0; i < bars; i += 1) {
+      const x = i * slot + slot * 0.15;
+      const barWidth = Math.max(1, slot * 0.7);
+      const barHeight = Math.max(2, playbackPeaks[i] * (height - 8));
+      const isPlayed = x + barWidth / 2 <= playedX;
+      playbackCtx.fillStyle = isPlayed ? accent : muted;
+      playbackCtx.globalAlpha = isPlayed ? 0.95 : 0.35;
+      playbackCtx.fillRect(x, middle - barHeight / 2, barWidth, barHeight);
+    }
+    playbackCtx.globalAlpha = 1;
+
+    playbackCtx.strokeStyle = accent;
+    playbackCtx.lineWidth = 1.5;
+    playbackCtx.beginPath();
+    playbackCtx.moveTo(playedX, 2);
+    playbackCtx.lineTo(playedX, height - 2);
+    playbackCtx.stroke();
+  }
+
+  async function loadPlaybackWaveform(url) {
+    const token = (playbackDecodeToken += 1);
+    try {
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error("waveform fetch failed");
+      const raw = await response.arrayBuffer();
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) throw new Error("audio decoding unavailable");
+      const decoder = new Context();
+      const decoded = await decoder.decodeAudioData(raw.slice(0));
+      await decoder.close();
+      if (token !== playbackDecodeToken) return;
+
+      const channel = decoded.getChannelData(0);
+      const bars = 96;
+      const block = Math.max(1, Math.floor(channel.length / bars));
+      const peaks = [];
+      for (let i = 0; i < bars; i += 1) {
+        const start = i * block;
+        const end = Math.min(channel.length, start + block);
+        let peak = 0;
+        for (let j = start; j < end; j += 1) {
+          const value = Math.abs(channel[j]);
+          if (value > peak) peak = value;
+        }
+        peaks.push(peak);
+      }
+      const max = Math.max(1e-6, ...peaks);
+      playbackPeaks = peaks.map((peak) => Math.min(1, peak / max));
+    } catch {
+      if (token === playbackDecodeToken) playbackPeaks = [];
+    }
+    drawPlaybackWaveform(currentPlaybackProgress());
+  }
+
+  function resetPlaybackWaveform() {
+    playbackDecodeToken += 1;
+    playbackPeaks = [];
+    drawPlaybackWaveform(0);
+  }
+
+  function animatePlaybackWaveform() {
+    if (playbackFrame) cancelAnimationFrame(playbackFrame);
+    const step = () => {
+      drawPlaybackWaveform(currentPlaybackProgress());
+      playbackFrame = audioOut.paused || audioOut.ended
+        ? null
+        : requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  audioOut.addEventListener("play", animatePlaybackWaveform);
+  audioOut.addEventListener("pause", () => {
+    drawPlaybackWaveform(currentPlaybackProgress());
+  });
+  audioOut.addEventListener("seeked", () => {
+    drawPlaybackWaveform(currentPlaybackProgress());
+  });
+  audioOut.addEventListener("loadedmetadata", () => {
+    drawPlaybackWaveform(currentPlaybackProgress());
+  });
+  audioOut.addEventListener("ended", () => {
+    drawPlaybackWaveform(1);
+  });
+
   // ------------------------------------------------------------- recorder
 
   function formatTimer(seconds) {
@@ -607,6 +739,8 @@
       sourceText.value = transcript;
       targetText.value = "";
       ttsPlayer.hidden = true;
+      audioOut.pause();
+      resetPlaybackWaveform();
 
       if (!transcript) {
         setStatus("No speech detected.");
@@ -639,6 +773,8 @@
 
     targetText.value = "";
     ttsPlayer.hidden = true;
+    audioOut.pause();
+    resetPlaybackWaveform();
     setStatus(`2/3 Translating to ${targetLang.value} via Hy-MT3-7B…`);
 
     const response = await fetch("/api/translate/stream", {
@@ -697,6 +833,8 @@
     audioOut.src = data.audio_url;
     downloadWav.href = data.audio_url;
     downloadWav.setAttribute("download", `nara-hy-${data.engine}-${data.voice}.wav`);
+    resetPlaybackWaveform();
+    loadPlaybackWaveform(data.audio_url);
 
     try {
       await audioOut.play();
@@ -982,6 +1120,7 @@
   loadPrefs();
   renderHistory();
   drawIdleWaveform();
+  drawPlaybackWaveform(0);
   syncControls();
   refreshTelemetry();
   setInterval(refreshTelemetry, 3500);

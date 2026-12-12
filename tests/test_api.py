@@ -25,6 +25,15 @@ def test_every_response_carries_a_request_id(api_client):
     assert len(response.headers["X-Request-ID"]) == 12
 
 
+def test_ui_assets_disable_stale_caching(api_client):
+    client, _, _ = api_client
+
+    for path in ("/", "/static/app.js", "/static/styles.css"):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-cache"
+
+
 def test_cors_allows_loopback_dev_ports(api_client):
     client, _, _ = api_client
 
