@@ -44,6 +44,20 @@ def test_capture_area_has_idle_waveform_graphic():
     assert 'classList.add("has-audio")' in script
 
 
+def test_live_recording_uses_rolling_buffer():
+    script = read("app.js")
+
+    # The worklet sends 128-sample frames; the live display must accumulate a
+    # rolling window instead of rendering a single frame across the canvas.
+    assert "pushLiveFrame" in script
+    assert "drawLiveWaveform" in script
+    assert "LIVE_WINDOW_SECONDS" in script
+    assert "requestAnimationFrame" in script
+    assert "drawWaveform(frame)" not in script
+    assert "workletLoadFailed" in script
+    assert "AudioWorklet load timed out" in script
+
+
 def test_playback_waveform_is_wired():
     html = read("index.html")
     script = read("app.js")

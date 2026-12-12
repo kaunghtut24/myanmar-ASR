@@ -57,6 +57,14 @@
   let muteNode = null;
   let workletNode = null;
   let recordedChunks = [];
+  // Rolling window of recent samples drawn as the live waveform. The
+  // AudioWorklet sends 128-sample frames, which are far too small to render
+  // across the full canvas on their own.
+  let liveChunks = [];
+  let liveChunkSamples = 0;
+  let liveSampleRate = TARGET_RATE;
+  let liveDrawQueued = false;
+  const LIVE_WINDOW_SECONDS = 2.5;
   let isRecording = false;
   let timerInterval = null;
   let recSeconds = 0;
@@ -326,7 +334,7 @@
     ctx2d.strokeStyle = isRecording
       ? cssColor("--danger", "#ef4444")
       : cssColor("--accent", "#3b82f6");
-    ctx2d.lineWidth = 1.4;
+    ctx2d.lineWidth = 1.8;
     ctx2d.beginPath();
 
     const step = Math.max(1, Math.floor(data.length / width));
@@ -345,6 +353,53 @@
       ctx2d.lineTo(x + 0.5, middle - min * middle * 0.9);
     }
     ctx2d.stroke();
+  }
+
+  // Flatten the most recent LIVE_WINDOW_SECONDS of audio and render it across
+  // the full canvas width, so the waveform scrolls smoothly while recording
+  // regardless of how small each incoming frame is.
+  function drawLiveWaveform() {
+    const maxSamples = Math.max(1, Math.floor(liveSampleRate * LIVE_WINDOW_SECONDS));
+    const parts = [];
+    let total = 0;
+    for (let i = liveChunks.length - 1; i >= 0 && total < maxSamples; i -= 1) {
+      const chunk = liveChunks[i];
+      const take = Math.min(chunk.length, maxSamples - total);
+      parts.push(take === chunk.length ? chunk : chunk.subarray(chunk.length - take));
+      total += take;
+    }
+    parts.reverse();
+    const data = new Float32Array(total);
+    let offset = 0;
+    for (const part of parts) {
+      data.set(part, offset);
+      offset += part.length;
+    }
+    drawWaveform(data);
+  }
+
+  function resetLiveWaveform(sampleRate) {
+    if (sampleRate) liveSampleRate = sampleRate;
+    liveChunks = [];
+    liveChunkSamples = 0;
+  }
+
+  function pushLiveFrame(frame) {
+    liveChunks.push(frame);
+    liveChunkSamples += frame.length;
+    const maxSamples = Math.max(1, Math.floor(liveSampleRate * LIVE_WINDOW_SECONDS));
+    while (liveChunkSamples > maxSamples && liveChunks.length > 1) {
+      liveChunkSamples -= liveChunks[0].length;
+      liveChunks.shift();
+    }
+    waveformWrap.classList.add("has-audio");
+    if (!liveDrawQueued) {
+      liveDrawQueued = true;
+      requestAnimationFrame(() => {
+        liveDrawQueued = false;
+        drawLiveWaveform();
+      });
+    }
   }
 
   // A decorative resting waveform so the capture area never looks empty
@@ -541,19 +596,36 @@
     mediaStream = null;
   }
 
+  // Some embedded browsers hang in addModule instead of rejecting; time-box
+  // the load so recording can fall back to ScriptProcessor instead of
+  // stalling forever before the first frame.
+  let workletLoadFailed = false;
+
   async function attachWorklet(source) {
+    if (workletLoadFailed) return null;
     if (!audioCtx.audioWorklet?.addModule || typeof AudioWorkletNode !== "function") {
       return null;
     }
-    await audioCtx.audioWorklet.addModule("/static/worklets/recorder-worklet.js");
+    try {
+      const loadModule = audioCtx.audioWorklet.addModule(
+        "/static/worklets/recorder-worklet.js",
+      );
+      const timeout = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error("AudioWorklet load timed out")), 3000);
+      });
+      await Promise.race([loadModule, timeout]);
+    } catch (error) {
+      workletLoadFailed = true;
+      throw error;
+    }
     const node = new AudioWorkletNode(audioCtx, "recorder-worklet");
     node.port.onmessage = (event) => {
       if (!isRecording) return;
       const frame = event.data;
       if (!(frame instanceof Float32Array) || frame.length === 0) return;
-      recordedChunks.push(new Float32Array(frame));
-      waveformWrap.classList.add("has-audio");
-      drawWaveform(frame);
+      const copy = new Float32Array(frame);
+      recordedChunks.push(copy);
+      pushLiveFrame(copy);
     };
     source.connect(node);
     return node;
@@ -564,9 +636,9 @@
     node.onaudioprocess = (event) => {
       if (!isRecording) return;
       const frame = event.inputBuffer.getChannelData(0);
-      recordedChunks.push(new Float32Array(frame));
-      waveformWrap.classList.add("has-audio");
-      drawWaveform(frame);
+      const copy = new Float32Array(frame);
+      recordedChunks.push(copy);
+      pushLiveFrame(copy);
     };
     source.connect(node);
     return node;
@@ -612,6 +684,8 @@
 
       const source = audioCtx.createMediaStreamSource(mediaStream);
       recordedChunks = [];
+      resetLiveWaveform(audioCtx.sampleRate);
+      waveformWrap.classList.remove("has-audio");
       muteNode = audioCtx.createGain();
       muteNode.gain.value = 0;
       muteNode.connect(audioCtx.destination);
@@ -693,6 +767,7 @@
     const seconds = merged.length / sampleRate;
     if (seconds < MIN_RECORDING_SECONDS) {
       waveformWrap.classList.remove("has-audio");
+      resetLiveWaveform();
       drawIdleWaveform();
       const message = "Recording is too short. Hold the mic button a little longer.";
       setStatus(message, "error");

@@ -59,3 +59,9 @@ SAR, Hy-MT3-7B, and Nara Mini v1.
   fixes appear after a server restart without a manual hard refresh.
 - Added `GET /health` as an alias of `/healthz` so conventional probes no longer
   log 404s.
+- Live recording now renders a scrolling waveform from a rolling buffer of
+  recent samples; the previous code drew each 128-sample worklet frame across
+  the canvas, leaving most of it blank.
+- The AudioWorklet module load is time-boxed (3 s) with fallback to
+  ScriptProcessor capture, since some browsers hang in `addModule` instead of
+  rejecting.
