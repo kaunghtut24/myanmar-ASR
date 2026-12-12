@@ -26,3 +26,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Phase 5: Nara Mini v1 TTS adapter with voice fallback, optional Howard-0.6B
   GPU engine with VRAM guards, `/api/tts`, safelisted `/api/audio/{filename}`,
   output retention cleanup, and 34 additional offline tests.
+- Phase 6: zero-build studio frontend with AudioWorklet recording (16 kHz mono
+  WAV), ScriptProcessor fallback, live waveform, SSE translation streaming,
+  abort/stop control, telemetry, Free VRAM, editable panels, and XSS-safe local
+  history.

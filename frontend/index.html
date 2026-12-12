@@ -3,135 +3,168 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nara-Hy Studio · Backend Foundation</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0b0f17;
-      --card: #131a26;
-      --border: #253147;
-      --text: #e8eef8;
-      --muted: #8ea0bd;
-      --accent: #3b82f6;
-      --ok: #10b981;
-      --danger: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: var(--bg);
-      color: var(--text);
-      font-family: "Segoe UI", system-ui, sans-serif;
-      padding: 1.5rem;
-    }
-    .card {
-      width: min(680px, 100%);
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.6rem 1.8rem;
-    }
-    h1 { margin: 0 0 0.3rem; font-size: 1.35rem; }
-    .subtitle { margin: 0 0 1.2rem; color: var(--muted); font-size: 0.9rem; }
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.35rem 0.7rem;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: #0b1019;
-      font-size: 0.85rem;
-    }
-    .dot {
-      width: 9px; height: 9px; border-radius: 50%;
-      background: var(--muted);
-      transition: background 0.2s;
-    }
-    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-    .dot.error { background: var(--danger); }
-    dl {
-      display: grid;
-      grid-template-columns: 9rem 1fr;
-      gap: 0.5rem 1rem;
-      margin: 1.2rem 0 0;
-      font-size: 0.9rem;
-    }
-    dt { color: var(--muted); }
-    dd { margin: 0; font-variant-numeric: tabular-nums; }
-    code {
-      background: #0b1019;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 0.1rem 0.35rem;
-      font-size: 0.85rem;
-    }
-    .myanmar {
-      font-family: "Noto Sans Myanmar", "Pyidaungsu", "Myanmar Text", sans-serif;
-      line-height: 1.9;
-    }
-    footer {
-      margin-top: 1.3rem;
-      border-top: 1px solid var(--border);
-      padding-top: 0.9rem;
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-  </style>
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Nara-Hy Studio · Local Burmese ↔ English Speech</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <main class="card">
-    <h1>Nara-Hy Studio</h1>
-    <p class="subtitle">Phase 2 · Backend foundation is running</p>
+  <a class="skip-link" href="#source-text">Skip to transcript</a>
 
-    <div class="status" role="status" aria-live="polite">
-      <span class="dot" id="status-dot"></span>
-      <span id="status-text">Checking backend…</span>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot" aria-hidden="true"></div>
+      <div>
+        <h1>Nara-Hy Studio</h1>
+        <p class="subtitle">100% Local · Nara SAR + Hy-MT3-7B + Nara Mini v1</p>
+      </div>
     </div>
 
-    <dl>
-      <dt>Version</dt>
-      <dd id="version">—</dd>
-      <dt>Uptime</dt>
-      <dd id="uptime">—</dd>
-      <dt>Health</dt>
-      <dd><a href="/healthz"><code>GET /healthz</code></a></dd>
-      <dt>API docs</dt>
-      <dd><a href="/docs"><code>GET /docs</code></a></dd>
-    </dl>
+    <div class="telemetry" id="telemetry-bar">
+      <div class="metric" title="GPU VRAM usage">
+        <span class="metric-label">VRAM</span>
+        <div class="bar" role="img" aria-label="VRAM usage">
+          <div class="bar-fill" id="vram-fill"></div>
+        </div>
+        <span class="metric-val" id="vram-val">-- / -- GB</span>
+      </div>
+      <div class="metric" title="System RAM usage">
+        <span class="metric-label">RAM</span>
+        <div class="bar" role="img" aria-label="RAM usage">
+          <div class="bar-fill ram" id="ram-fill"></div>
+        </div>
+        <span class="metric-val" id="ram-val">-- / -- GB</span>
+      </div>
+      <span class="badge" id="mt-badge">Hy-MT3: Checking…</span>
+      <button type="button" class="btn ghost small" id="unload-gpu-btn" title="Unload models and free VRAM">
+        Free VRAM
+      </button>
+    </div>
+  </header>
 
-    <footer>
+  <main class="workspace">
+    <section class="controls-card" aria-label="Session controls">
+      <div class="control-group">
+        <label for="target-lang">Target Language</label>
+        <div class="dir-row">
+          <select id="target-lang">
+            <option value="English">Burmese → English</option>
+            <option value="Burmese">English → Burmese</option>
+            <option value="Japanese">→ Japanese</option>
+            <option value="Chinese">→ Chinese</option>
+            <option value="Thai">→ Thai</option>
+            <option value="Korean">→ Korean</option>
+          </select>
+          <button type="button" class="btn ghost small" id="swap-dir-btn" title="Swap Burmese ↔ English" aria-label="Swap Burmese and English">
+            ⇄
+          </button>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <label for="voice-select">TTS Voice</label>
+        <select id="voice-select">
+          <option value="shoon">Shoon (Female · Nara Mini CPU)</option>
+          <option value="thazin">Thazin (Female · Nara Mini CPU)</option>
+          <option value="ko-banyar">Ko Banyar (Male · Nara Mini CPU)</option>
+          <option value="htet-myat">Htet Myat (Male · Nara Mini CPU)</option>
+          <option value="howard-gpu">Howard 0.6B (GPU · Optional)</option>
+        </select>
+      </div>
+
+      <div class="control-group toggle-group">
+        <span class="control-label" id="pipeline-label">Pipeline Automation</span>
+        <label class="switch">
+          <input type="checkbox" id="auto-chain" checked aria-describedby="pipeline-label" />
+          <span>Auto translate &amp; speak after recording</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="capture-card" aria-label="Audio capture">
+      <div class="capture-left">
+        <button type="button" class="mic-btn" id="mic-btn" aria-label="Start recording" aria-pressed="false">
+          <span class="mic-icon" aria-hidden="true">🎙️</span>
+          <span id="mic-label">Click to Speak</span>
+        </button>
+        <span class="timer" id="rec-timer" aria-label="Recording time">00:00</span>
+      </div>
+
+      <canvas id="waveform" width="520" height="64" aria-hidden="true"></canvas>
+
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="file-input" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.webm" hidden />
+        <span>Drop audio file or <button type="button" class="link-btn" id="browse-btn">browse</button></span>
+        <span class="dropzone-hint" id="file-hint"></span>
+      </div>
+    </section>
+
+    <section class="panels-grid" aria-label="Transcript and translation">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>1. Source Transcript <span class="tag">Nara SAR · CPU</span></h2>
+          <button type="button" class="btn primary small" id="translate-btn">Translate →</button>
+        </div>
+        <label class="visually-hidden" for="source-text">Source transcript</label>
+        <textarea
+          id="source-text"
+          class="myanmar-text"
+          lang="my"
+          placeholder="Speak above, drop an audio file, or type/paste Burmese or English text directly…"
+          spellcheck="false"
+        ></textarea>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>2. Translation <span class="tag" id="mt-engine-tag">Hy-MT3-7B · GPU</span></h2>
+          <div class="panel-actions">
+            <button type="button" class="btn ghost small" id="copy-btn">Copy</button>
+            <button type="button" class="btn primary small" id="speak-btn">🔊 Speak</button>
+          </div>
+        </div>
+        <label class="visually-hidden" for="target-text">Translation</label>
+        <textarea
+          id="target-text"
+          class="myanmar-text"
+          lang="my"
+          placeholder="Streaming translation appears here…"
+          spellcheck="false"
+        ></textarea>
+
+        <div class="tts-player" id="tts-player" hidden>
+          <audio id="audio-out" controls preload="none"></audio>
+          <a id="download-wav" class="btn ghost small" download="translated.wav">⬇ WAV</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="status-bar">
+      <span id="status-bar" role="status" aria-live="polite">Ready.</span>
+      <button type="button" class="btn ghost small" id="stop-btn" disabled>■ Stop</button>
+    </section>
+
+    <section class="history-card" aria-label="Session history">
+      <div class="panel-header">
+        <h3>Recent Session History</h3>
+        <button type="button" class="btn ghost small" id="clear-history-btn">Clear</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+      <p class="history-empty" id="history-empty">Nothing saved yet. Translations are stored locally in this browser.</p>
+    </section>
+
+    <footer class="footer">
       <span class="myanmar">မြန်မာစာ Unicode rendering check</span>
-      · ASR, translation, and TTS arrive in Phases 3–6.
+      <span>Audio and text stay on this machine.</span>
     </footer>
   </main>
 
-  <script>
-    const dot = document.getElementById("status-dot");
-    const label = document.getElementById("status-text");
-    const version = document.getElementById("version");
-    const uptime = document.getElementById("uptime");
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-    async function refresh() {
-      try {
-        const res = await fetch("/healthz", { cache: "no-store" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        dot.className = "dot ok";
-        label.textContent = "Backend healthy";
-        version.textContent = data.version;
-        uptime.textContent = data.uptime_seconds + " s";
-      } catch (err) {
-        dot.className = "dot error";
-        label.textContent = "Backend unreachable: " + err.message;
-      }
-    }
+  <noscript>
+    <p class="noscript">Nara-Hy Studio needs JavaScript enabled for microphone capture and streaming translation.</p>
+  </noscript>
 
-    refresh();
-    setInterval(refresh, 5000);
-  </script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>
