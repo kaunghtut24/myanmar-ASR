@@ -5,10 +5,10 @@ Local-first Burmese ↔ English speech studio for Windows, powered by
 [Hy-MT3-7B](https://huggingface.co/tencent/Hy-MT3-7B) (translation), and
 [Nara Mini v1](https://huggingface.co/YeeNyunn/nara-mini-v1) (TTS).
 
-> **Status:** Phase 6. The studio is usable end to end: record or upload audio,
-> transcribe with Nara SAR, stream Hy-MT3 translations, and synthesize speech
-> with four Nara voices (or optional Howard GPU). Includes a live waveform,
-> VRAM/RAM telemetry, a Free VRAM button, and a local session history.
+> **Status:** Phase 7. The studio is usable end to end, with one-command model
+> setup (`setup_models.py`) and a Windows launcher (`run.bat`). Record or upload
+> audio, transcribe with Nara SAR, stream Hy-MT3 translations, and synthesize
+> speech with four Nara voices (or optional Howard GPU), with live telemetry.
 
 ## Why
 
@@ -79,12 +79,27 @@ python scripts/check_env.py
 Models are not committed to this repository.
 
 ```powershell
-python setup_models.py --mt-backend gguf          # default: Q4_K_M
-python setup_models.py --mt-backend transformers  # NF4 safetensors
+python setup_models.py                            # STT + TTS + GGUF Q4_K_M
+python setup_models.py --mt-backend transformers  # NF4 safetensors instead
 python setup_models.py --include-howard           # optional GPU TTS
+python setup_models.py --dry-run                  # plan + disk estimate only
+python setup_models.py --skip-stt --skip-tts      # translation only
 ```
 
-`setup_models.py` and `run.bat` arrive in Phase 7.
+`setup_models.py` prints a disk-space estimate before downloading, retries
+transient network errors, and verifies every required file afterwards. Re-run
+it at any time to resume; complete files are skipped.
+
+### Run
+
+```powershell
+.\run.bat                 # launcher: checks the venv, starts Uvicorn, opens the browser
+.\scripts\dev.ps1 -Open   # development server with backend reload
+.\scripts\dev.ps1 -Port 8010 -NoReload
+```
+
+`run.bat` opens `http://127.0.0.1:8000` once `/healthz` responds. Override the
+port with `NARA_HY_PORT` (and skip the browser with `NARA_HY_NO_BROWSER=1`).
 
 ## Model licenses
 
@@ -120,7 +135,7 @@ uploads/        Temporary uploads (gitignored)
 - [x] Phase 4 — Hy-MT3 streaming translation
 - [x] Phase 5 — TTS
 - [x] Phase 6 — studio frontend
-- [ ] Phase 7 — model setup + Windows launcher
+- [x] Phase 7 — model setup + Windows launcher
 - [ ] Phase 8 — hardening, tests, CI
 - [ ] Phase 9 — docs and GitHub release
 

@@ -30,3 +30,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   WAV), ScriptProcessor fallback, live waveform, SSE translation streaming,
   abort/stop control, telemetry, Free VRAM, editable panels, and XSS-safe local
   history.
+- Phase 7: `setup_models.py` with dry-run planning, disk precheck, retries,
+  GGUF filename fallback, optional model requirements, and post-download
+  verification; `run.bat` launcher with dependency checks and health-gated
+  browser open; improved `scripts/dev.ps1` with `-Open` and reload controls.
