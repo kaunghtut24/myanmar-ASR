@@ -43,3 +43,10 @@ SAR, Hy-MT3-7B, and Nara Mini v1.
   shared fake-engine fixtures, 43 new offline tests (138 total), and a
   Windows CI workflow with `requirements-ci.txt`, issue forms, and a PR
   template.
+- Phase 8: prebuilt `llama-cpp-python` CUDA wheel manifest
+  (`requirements-gguf.txt`); Nara Mini downloads trimmed to runtime ONNX voices
+  and frontend only; optional-empty-file verification fix.
+- Phase 9: installation, API, and troubleshooting guides; architecture notes
+  for request flow, concurrency, and backend selection; `CONTRIBUTING.md`,
+  `SECURITY.md`, README rewrite with screenshots and memory budget; secret and
+  large-file checks ahead of the `v0.1.0` release.

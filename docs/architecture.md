@@ -22,6 +22,44 @@ All model execution happens on the local machine. The browser never sends audio
 or text to a remote service. `setup_models.py` is the only network-dependent
 step, and only once.
 
+## Request flow and concurrency
+
+The server runs as a single Uvicorn process (`--workers 1`) because one process
+must own the GPU model and its VRAM budget. Blocking model work never runs on the
+event loop:
+
+| Work | Execution |
+| --- | --- |
+| ASR subprocess | `asyncio.to_thread` around a bounded subprocess call |
+| TTS subprocess | `asyncio.to_thread`; serialized by the TTS engine lock |
+| Translation | Producer thread pushes tokens into an `asyncio.Queue`; the SSE generator drains it |
+| GPU access | `asyncio.Semaphore(1)` serializes translation across browser tabs |
+| Startup checks | Small filesystem/disk check; never loads model weights |
+
+Cancellation is cooperative: closing the SSE response sets a
+`threading.Event`, the producer stops at the next token, and the handler joins
+the thread with a timeout. `POST /api/system/unload-gpu` releases the
+translation model and the optional Howard voice, then reports freed VRAM.
+
+Uploads are normalized to 16 kHz mono WAV before ASR. Files are written with a
+sanitized name under `uploads/`, removed after transcription, and generated
+audio is name-allowlisted and path-contained inside `outputs/`.
+
+## Backend selection
+
+`MT_BACKEND` controls translation:
+
+1. `gguf` — use the local `Hy-MT3-*.gguf` file via `llama-cpp-python`. Highest
+   priority, lowest setup cost on Windows.
+2. `transformers` — load `tencent/Hy-MT3-7B` with 4-bit NF4. Requires CUDA
+   PyTorch, `transformers`, `bitsandbytes`, and `accelerate`.
+3. `auto` (default) — prefer GGUF when a local GGUF file is present; otherwise
+   use the Transformers snapshot when available. If neither exists, the engine
+   stays unloaded and endpoints return a clear "not available" error.
+
+The active backend, and any startup warnings, are exposed by
+`GET /api/system/status`.
+
 ## Verified environment (Phase 0)
 
 | Item | Value |
@@ -170,5 +208,5 @@ These are the real interfaces. Do not trust older CLI assumptions.
 3. Model CLI contracts replaced with the verified flags above.
 4. Howard's `transformers` pipeline support is treated as unverified/optional.
 5. PyTorch moved out of the base requirements (optional backends).
-6. Upload filenames, history rendering, and output audio paths must be
-   sanitized (implemented in later phases).
+6. Upload filenames, history rendering, and output audio paths are sanitized;
+   see `backend/paths.py`.
