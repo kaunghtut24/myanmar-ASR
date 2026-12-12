@@ -13,3 +13,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Phase 0: Python 3.12 environment, ffmpeg 9.1, and `scripts/check_env.py`.
 - Phase 1: repository scaffold, metadata, `.gitignore`, `.gitattributes`,
   editor config, MIT license, dependency manifests, and README.
+- Phase 2: environment-driven settings, UTF-8-safe logging, Pydantic API
+  schemas, FastAPI app skeleton with CORS, request IDs, `/healthz`, static
+  frontend serving, and `scripts/dev.ps1`.

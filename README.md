@@ -5,8 +5,8 @@ Local-first Burmese ↔ English speech studio for Windows, powered by
 [Hy-MT3-7B](https://huggingface.co/tencent/Hy-MT3-7B) (translation), and
 [Nara Mini v1](https://huggingface.co/YeeNyunn/nara-mini-v1) (TTS).
 
-> **Status:** Phase 1 scaffold. The repository structure, tooling, and model
-> contracts are in place; application code lands in Phases 2–8.
+> **Status:** Phase 2. The FastAPI backend foundation runs (config, logging,
+> health check, static UI); ASR, translation, and TTS land in Phases 3–6.
 
 ## Why
 
@@ -113,7 +113,7 @@ uploads/        Temporary uploads (gitignored)
 
 - [x] Phase 0 — environment preflight and model-contract verification
 - [x] Phase 1 — repository scaffold and metadata
-- [ ] Phase 2 — backend foundation
+- [x] Phase 2 — backend foundation
 - [ ] Phase 3 — audio normalization + ASR
 - [ ] Phase 4 — Hy-MT3 streaming translation
 - [ ] Phase 5 — TTS
