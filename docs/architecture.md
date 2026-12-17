@@ -176,6 +176,48 @@ These are the real interfaces. Do not trust older CLI assumptions.
 * Voice cloning requires a reference recording + transcript; the UI must not
   imply a default cloned voice.
 
+## Myanmar fine-tuning (Phase 10)
+
+Training is optional and isolated from inference: `requirements-train.txt`
+(torch CUDA, transformers, peft, datasets, accelerate, sentencepiece) is
+never installed by the base requirements, and the training stack is imported
+lazily so CI and the app run without it.
+
+```
+raw audio (data/raw)
+  -> scripts/prep_myanmar_data.py   slice 5-15 s, auto-transcribe (Nara SAR),
+                                    export staged edits to review list
+  -> manual clean (Unicode UTF-8, not Zawgyi)
+  -> data/myanmar_sar/transcripts.jsonl + data/myanmar_sts/pairs.jsonl
+  -> scripts/train_sar.py / scripts/train_sts.py   LoRA adapter
+  -> merge_and_export_{sar,sts} (backend/training.py)   merged/ + model.onnx
+  -> app engines load the ONNX export when present
+```
+
+* **Staging:** UI edits and recordings are staged as JSONL rows
+  (`source`, `target`, `task`, `timestamp`) under `data/staging/` and
+  `data/myanmar_sar/`. Dedupe keeps one row per identical `source`+`target`
+  pair and the latest row by timestamp per `source`; `review.jsonl` is never
+  overwritten.
+* **SAR:** LoRA over a Burmese-capable CTC base (`facebook/mms-300m` default)
+  trained with CTC loss; merged and exported as `model.onnx` +
+  `vocab.json`/`tokenizer.json`. `OnnxCtcASREngine` runs it with greedy CTC
+  decoding (collapse repeats, drop blanks) on 16 kHz mono audio.
+* **STS:** LoRA over a multilingual embedding base
+  (`intfloat/multilingual-e5-small` default) with an in-batch contrastive
+  loss; merged and exported as `model.onnx` + tokenizer. `OnnxStsEngine`
+  mean-pools `last_hidden_state` under the attention mask and scores cosine
+  similarity.
+* **Selection:** `_default_asr_model_dir()` prefers
+  `NARA_SAR_FINETUNED_DIR` (`models/nara-sar-finetuned`) when it contains
+  `model.onnx`; otherwise the upstream Nara SAR directory (and its
+  `transcribe.py` runner) is used unchanged. `STS_MODEL_DIR` points at the
+  STS export. Missing or incomplete exports fall back gracefully.
+* **GGUF:** reported as skipped for CTC/encoder bases; ONNX is the app path.
+* **Offline tests:** configs/validation, JSONL loaders, dry-run plans,
+  missing-dependency hints, export verification, engine selection, CTC
+  decoding and STS pooling are tested with fakes — no torch or GPU in CI.
+
 ## Runtime decisions
 
 | Decision | Reason |
