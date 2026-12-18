@@ -52,6 +52,7 @@
   const historyList = el("history-list");
   const historyEmpty = el("history-empty");
   const toast = el("toast");
+  const replayBtn = el("replay-rec-btn");
 
   let audioCtx = null;
   let mediaStream = null;
@@ -76,6 +77,8 @@
   let playbackPeaks = [];
   let playbackFrame = null;
   let playbackDecodeToken = 0;
+  // Last staged recording URL (from the ASR response), used for replay.
+  let recordingUrl = null;
 
   // ---------------------------------------------------------------- status
 
@@ -817,6 +820,13 @@
 
       const data = await response.json();
       const transcript = (data.transcript || "").trim();
+      // A staged recording (stage=1) is served from /api/audio/recordings/<name>
+      // so the user can replay the recorded voice later.
+      if (typeof data.recording_filename === "string" && data.recording_filename) {
+        recordingUrl = `/api/audio/recordings/${data.recording_filename}`;
+        replayBtn.disabled = false;
+        replayBtn.textContent = "🔁 Replay recording";
+      }
       sourceText.value = transcript;
       targetText.value = "";
       ttsPlayer.hidden = true;
@@ -940,6 +950,34 @@
 
   speakBtn.addEventListener("click", () => {
     runJob((signal) => synthesize(targetText.value, signal));
+  });
+
+  // Replay the last staged recorded voice (mic capture or upload) via the
+  // /api/audio/recordings/<name> endpoint. Reuses the existing playback
+  // audio element + waveform canvas so replay feels like TTS playback.
+  replayBtn.addEventListener("click", () => {
+    if (!recordingUrl) {
+      const message = "No recording to replay yet. Record or upload audio first.";
+      setStatus(message, "error");
+      showToast(message, "error");
+      return;
+    }
+    ttsPlayer.hidden = true;
+    audioOut.src = recordingUrl;
+    resetPlaybackWaveform();
+    loadPlaybackWaveform(recordingUrl);
+    runJob(async () => {
+      try {
+        await audioOut.play();
+      } catch {
+        /* browsers may require a fresh click; controls remain available */
+      }
+      const duration =
+        typeof audioOut.duration === "number" && audioOut.duration > 0
+          ? ` · ${audioOut.duration.toFixed(1)}s`
+          : "";
+      setStatus(`Playing recording${duration}.`, "ok");
+    });
   });
 
   // Save the currently edited source/translation pair as future Myanmar

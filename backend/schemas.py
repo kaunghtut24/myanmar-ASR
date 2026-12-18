@@ -47,6 +47,8 @@ class ASRResponse(BaseModel):
 
     transcript: str
     duration_seconds: float | None = None
+    # Staged recording filename (available when stage=True and transcription succeeded)
+    recording_filename: str | None = None
 
 
 class TTSResponse(BaseModel):

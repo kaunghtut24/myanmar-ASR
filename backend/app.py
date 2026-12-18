@@ -502,15 +502,17 @@ def create_app() -> FastAPI:
                 )
             # Best-effort: keep a copy of the recording + transcript as
             # future SAR training data. Never fail the transcription for it.
+            recording_filename: str | None = None
             if stage and result.text.strip():
                 try:
-                    await asyncio.to_thread(
+                    staged_path = await asyncio.to_thread(
                         training_data.stage_recording,
                         settings.training_data_dir,
                         "sar",
                         wav_path,
                         source=result.text,
                     )
+                    recording_filename = staged_path.name
                 except Exception:
                     logger.warning(
                         "Failed to stage recording for training data", exc_info=True
@@ -518,6 +520,7 @@ def create_app() -> FastAPI:
             return ASRResponse(
                 transcript=result.text,
                 duration_seconds=result.duration_seconds,
+                recording_filename=recording_filename,
             )
         finally:
             raw_path.unlink(missing_ok=True)
@@ -608,6 +611,28 @@ def create_app() -> FastAPI:
             media_type="audio/wav",
             headers={"Cache-Control": "private, max-age=3600"},
         )
+
+    @app.get("/api/audio/recordings/{filename}", tags=["recordings"])
+    def get_recording(filename: str) -> FileResponse:
+        """Serve a staged recording WAV from the training data audio dirs.
+
+        Recordings are stored under ``data/<task>/audio/`` (``myanmar_sar`` and
+        ``myanmar_sts``). The endpoint checks both directories and returns the
+        file if found.
+        """
+        # Validate the filename does not contain path separators.
+        if "/" in filename or "\\" in filename:
+            raise HTTPException(status_code=404, detail="Recording not found.")
+        data_dir = settings.training_data_dir
+        for directory in (data_dir / "myanmar_sar" / "audio", data_dir / "myanmar_sts" / "audio"):
+            path = safe_file(directory, filename)
+            if path is not None:
+                return FileResponse(
+                    path,
+                    media_type="audio/wav",
+                    headers={"Cache-Control": "private, max-age=3600"},
+                )
+        raise HTTPException(status_code=404, detail="Recording not found.")
 
     @app.get("/", include_in_schema=False, response_model=None)
     def index() -> FileResponse | HTMLResponse:
